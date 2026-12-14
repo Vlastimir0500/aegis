@@ -36,7 +36,7 @@ def tradeoff():
     for v in (0, 0.1, 0.2, 0.3):
         s += tag(x(v), h - bottom + 18, f"{v:.1f}", color=SOFT, anchor="middle")
     s += tag((left + w - right) / 2, h - 6, "Errors per step", color=SOFT, anchor="middle")
-    place = {"AEGIS adaptive": (12, 16), "Two-in-a-row staircase": (12, -6), "Fixed highlight": (-10, -6), "Original report policy": (12, 4)}
+    place = {"AEGIS adaptive": (12, 16), "Two-in-a-row staircase": (-12, -5), "Timetable fading": (12, -4), "Fixed highlight": (-10, -6), "Original report policy": (12, 4)}
     for r in rows:
         px, py, me = x(r["errorsPerStep"]["mean"]), y(r["newWeek"]["mean"]), r["arm"] == "AEGIS adaptive"
         dx, dy = place.get(r["arm"], (12, 4))
@@ -99,14 +99,14 @@ CSS = """
 * { box-sizing: border-box } body { font: 10.4pt/1.5 'Segoe UI', sans-serif; color: #16202A; margin: 0 }
 h1 { font-size: 31pt; line-height: 1.12; margin: 0 0 10pt } h2 { font-size: 17pt; margin: 22pt 0 6pt; break-after: avoid }
 h3 { font-size: 12pt; margin: 14pt 0 3pt; break-after: avoid } p { margin: 0 0 8pt } li { margin-bottom: 3pt }
-.cover { height: 245mm; display: flex; flex-direction: column; justify-content: center; break-after: page } .cover svg { width: 74pt; margin-bottom: 26pt }
+.cover { height: 245mm; display: flex; flex-direction: column; justify-content: center; break-after: page } .cover svg { width: 74pt; height: 74pt; border-radius: 16pt; margin-bottom: 26pt }
 .lead { font-size: 14pt; line-height: 1.45; color: #4A5560 } .meta { margin-top: 30pt; color: #4A5560 }
 table { border-collapse: collapse; width: 100%; margin: 8pt 0 12pt; font-size: 9.3pt } th { text-align: left; border-bottom: 1.2pt solid #16202A }
 th, td { padding: 4pt 8pt 4pt 0; vertical-align: top } td { border-bottom: .5pt solid #D5D8DB } tr { break-inside: avoid }
 .note { background: #F1F4F5; border-radius: 6pt; padding: 9pt 12pt; margin: 8pt 0 12pt; break-inside: avoid } .note p:last-child { margin: 0 }
-.chart { break-inside: avoid; margin: 10pt 0 14pt } .chart svg { width: 100%; font-family: 'Segoe UI' } .chart b { display: block } .chart span { color: #4A5560; font-size: 9.3pt }
-.shots { display: flex; gap: 12pt; margin: 10pt 0; break-inside: avoid } figure { margin: 0; flex: 1 } figure img { width: 100%; border: .6pt solid #C5CACE; border-radius: 8pt }
-figcaption { font-size: 8.8pt; color: #4A5560; margin-top: 4pt; line-height: 1.35 } .eq { text-align: center; font: italic 11.5pt 'Cambria Math', Cambria, serif; margin: 6pt 0 10pt }
+.chart { break-inside: avoid; margin: 10pt 0 14pt } .chart svg { display: block; width: 86%; font-family: 'Segoe UI' } .chart b { display: block } .chart span { color: #4A5560; font-size: 9.3pt }
+.shots { display: flex; gap: 12pt; margin: 10pt 0; break-inside: avoid } figure { margin: 0; flex: 0 1 auto } .shots { justify-content: space-between } figure img { display: block; height: 92mm; max-width: 100%; object-fit: contain; border: .6pt solid #C5CACE; border-radius: 8pt } .wide img { height: 66mm } .wide { justify-content: flex-start }
+figcaption { width: 0; min-width: 100%; font-size: 8.8pt; color: #4A5560; margin-top: 4pt; line-height: 1.35 } .eq { text-align: center; font: italic 11.5pt 'Cambria Math', Cambria, serif; margin: 6pt 0 10pt }
 a { color: #0B5D63 }
 """
 
@@ -137,7 +137,7 @@ def page():
 <div class="shots">{shot('iphone-02-story-message', 'The message that starts the story.')}{shot('iphone-04-phone-1', 'First phone. Help is ready if the person pauses.')}{shot('iphone-06-finale', 'After a fourth, unseen phone, done without help.')}</div>
 <p>The words and screens are written in advance. The help is not. It comes from the same engine as the rest of the app, reacting to whoever holds the device. A UI test that answers correctly ends with help gone. Another that keeps choosing wrongly ends with help still there, and the app says so kindly.</p>
 <div class="shots">{shot('iphone-10-demonstration', 'A demonstration. The pointer never covers words.')}{shot('iphone-17-message-cues', 'A pasted message. Things to notice, never a verdict.')}{shot('iphone-15-independence', 'Independence. Parts not yet measured stay hollow.')}</div>
-<div class="shots">{shot('ipad-10-demonstration', 'iPad: guidance and practice phone side by side.')}{shot('mac-10-demonstration', 'Mac: the same app, with pointer and keyboard.')}</div>
+<div class="shots wide">{shot('ipad-10-demonstration', 'iPad: guidance and practice phone side by side.')}{shot('mac-10-demonstration', 'Mac: the same app, with pointer and keyboard.')}</div>
 
 <h2>3. What the research audit changed</h2>
 <p>The audit checked the source report's references, contest rules, and mathematics. The references were real, with two left to confirm by hand. These findings changed the design:</p>
@@ -168,12 +168,12 @@ def page():
 {advantages()}
 <p>The lead is the difference in the chance of doing a step unaided on a never-seen layout one week later. AEGIS beats the tutorial and the original policy. <b>It does not beat a simple staircase on retention.</b> Its gain there is steadiness. Less help retains slightly more, at the price of more errors:</p>
 <div class="chart"><b>Less help, more retention, more errors</b><span>Chance of success on a new layout after one week, activation family</span>{tradeoff()}</div>
-<div class="chart"><b>The lead over a tutorial depends on how much watching teaches</b><span>Difference in chance of success after one week. The main results assume 0.6</span>{watching()}</div>
+<div class="chart"><b>The lead over a tutorial depends on how much watching teaches</b><span>Difference in chance of success after one week. The main results assume 0.6. 300 simulated learners per point</span>{watching()}</div>
 <p>If watching teaches as much as doing, the lead is gone. Retrieval practice research supports the assumption in general, but it has not been measured for older adults learning phone tasks. This is the first thing a real study should test.</p>
 <h3>Other measurements</h3>
 <ul>
 <li><b>Skill estimates.</b> Typical error is {span('AEGIS three-state mixture')}, against {span('Classic BKT, help = failure')} for classic tracing. A constant that already knew the true average did better in the activation family, so estimates are rough.</li>
-<li><b>Cue finder.</b> On {cues['spam'] + cues['ham']:,} outside messages it found a cue in {cues['spamWithCue'] / cues['spam']:.0%} of spam and {cues['hamWithCue'] / cues['ham']:.1%} of ordinary messages. It misses most spam in that older collection, so the app says that finding nothing proves nothing.</li>
+<li><b>Cue finder.</b> On {cues['spam'] + cues['ham']:,} outside messages it found a cue in {cues['spamWithCue'] / cues['spam']:.1%} of spam and {cues['hamWithCue'] / cues['ham']:.1%} of ordinary messages. It misses most spam in that older collection, so the app says that finding nothing proves nothing.</li>
 <li><b>Speed.</b> One belief and policy update takes {perf['observeMicroseconds']:.2f} µs on a Linux PC. No device timing has been measured.</li>
 </ul>
 
@@ -196,7 +196,7 @@ def page():
 <h2>8. Next steps</h2>
 <ol>
 <li>Watch five to eight older adults use it, and fix what confuses them.</li>
-<li>Run a small randomized comparison with a step-by-step tutorial, measured a week later on a new layout. Detecting a medium effect (d<sub>z</sub> = 0.5) in a paired design needs about 34 people.</li>
+<li>Run a study in which each person learns one task with AEGIS and a matched task with a step-by-step tutorial, in random order, and is tested a week later on a new layout. Detecting a medium paired effect (d<sub>z</sub> = 0.5) needs about 34 people.</li>
 <li>Test whether practice carries over to a real app.</li>
 <li>Refit the thresholds and weights to what those people do.</li>
 </ol>

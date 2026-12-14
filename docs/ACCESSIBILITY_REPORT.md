@@ -18,7 +18,7 @@ Results of the last full run are in `docs/results/verification.json`.
 
 ## Automated audit
 
-`AEGISUITests` runs Apple's accessibility audit on 17 screens, on iPhone and iPad. It covers contrast, hit regions, clipped text, text scaling, labels, and traits. Any finding on any screen fails the run, and none is filtered out. Each screen is judged after it settles, not during a transition.
+`AEGISUITests` runs Apple's accessibility audit on 17 screens, on iPhone and iPad. It covers contrast, hit regions, clipped text, text scaling, labels, and traits. Any finding on any screen fails the run, and none is filtered out. Each screen is judged after it settles, not during a transition, and from where it opens. Parts further down a long page are not audited.
 
 A separate test completes a whole payment at the largest text size.
 
@@ -29,12 +29,13 @@ A separate test completes a whole payment at the largest text size.
 | Low contrast on many practice controls | Demonstrations faded the other controls | Nothing is faded |
 | Low contrast on "Help me" | It was disabled, and so grayed, at full help | Always available. It repeats the help |
 | Small target, fixed text size, low contrast | "Stop for now" was a toolbar item | A full-size button in the page |
-| Small target, clipped text | The repeat button showed only an icon | A button with words |
-| Text not exposed | The help status was visible but hidden from VoiceOver | One labeled element |
-| Low contrast at page edges | Pages scrolled under the bars, where the system blurs them | Pages end at the bars |
+| Small target | The three help dots were an element of their own, 12 points tall. Found by removing one part of the screen at a time | The dots are decoration, and the words beside them carry the meaning |
+| Clipped text | The status line and step count shared one row at every text size | Two rows when one does not fit |
+| Low contrast on a choice at the bottom edge | The last choice was cut in half by the edge of the screen | Tighter spacing, so every choice is visible at once on a standard iPhone |
+| Low contrast under the bars | Pages showed through, blurred | The bars are solid |
 | Found by eye in the screenshots | The demonstration pointer crossed other controls, and was missing with Reduce Motion | It appears at its target, moving or still |
 
-Segmented pickers and a slider, whose text does not grow, were also replaced with full-size rows.
+The icon-only repeat button was also given words. Segmented pickers and a slider, whose text does not grow, became full-size rows.
 
 ## Not yet checked
 
