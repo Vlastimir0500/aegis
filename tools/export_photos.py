@@ -1,0 +1,32 @@
+"""Saves the named screenshots from a UI test run as small JPEG files.
+
+Usage (on a Mac): python3 tools/export_photos.py iphone
+Reads build/results/iphone.xcresult and writes out/iphone/*.jpg.
+"""
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+device = sys.argv[1]
+bundle = pathlib.Path(f"build/results/{device}.xcresult")
+raw = pathlib.Path(f"build/raw-{device}")
+out = pathlib.Path(f"out/{device}")
+
+if not bundle.exists():
+    sys.exit("no results to export")
+subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", bundle, "--output-path", raw],
+               check=True, stdout=subprocess.DEVNULL)
+out.mkdir(parents=True, exist_ok=True)
+count = 0
+for test in json.loads((raw / "manifest.json").read_text()):
+    for a in test["attachments"]:
+        name = a.get("suggestedHumanReadableName", "")
+        if not re.match(r"(\d\d-|audit-)", name):
+            continue  # skips screen recordings and automatic screenshots
+        short = re.sub(r"_\d+_[0-9A-Fa-f-]{36}.*", "", name)
+        subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "-Z", "1500",
+                        raw / a["exportedFileName"], "--out", out / f"{short}.jpg"], stdout=subprocess.DEVNULL)
+        count += 1
+print(f"exported {count} screenshots for {device}")

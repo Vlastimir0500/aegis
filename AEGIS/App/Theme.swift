@@ -78,8 +78,53 @@ struct Page<Content: View>: View {
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
+        .solidEdges()
         .background(Color.paper.ignoresSafeArea())
         .foregroundStyle(Color.ink)
+    }
+}
+
+extension View {
+    /// Keeps words at the edge of a scrolling page at full contrast. The system
+    /// default fades them out.
+    @ViewBuilder func solidEdges() -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            scrollEdgeEffectStyle(.hard, for: .all)
+        } else {
+            self
+        }
+    }
+}
+
+/// One choice from a few, as full-size rows that grow with the text size.
+struct Choices<Value: Hashable>: View {
+    var title: String
+    @Binding var selection: Value
+    var options: [(name: String, value: Value)]
+    @Environment(\.targetHeight) private var height
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            ForEach(options, id: \.value) { option in
+                let isChosen = option.value == selection
+                Button { selection = option.value } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(Color.aegis)
+                            .accessibilityHidden(true)
+                        Text(option.name).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.title3)
+                    .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+                .accessibilityIdentifier(option.name)
+            }
+        }
     }
 }
 

@@ -26,7 +26,7 @@ struct StoryView: View {
             case .cues: noticing
             case .practice(let run):
                 if let model {
-                    RehearsalView(model: model) { finish($0, run: run) }.id(run)
+                    RehearsalView(model: model, leaveTitle: "Skip to the end", leave: { _ in skip() }) { finish($0, run: run) }.id(run)
                 }
             case .between(let run): between(run)
             case .finale: finale
@@ -36,10 +36,16 @@ struct StoryView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .toolbar {
-            if phase != .finale { Button("Skip to the end") { voice.stop(); phase = .finale } }
-        }
         .onDisappear { voice.stop() }
+    }
+
+    private func skip() {
+        voice.stop()
+        phase = .finale
+    }
+
+    private var skipButton: some View {
+        Button("Skip to the end", action: skip).buttonStyle(QuietButtonStyle())
     }
 
     private var message: some View {
@@ -58,6 +64,7 @@ struct StoryView: View {
             Button("Look at it together") { phase = .cues }
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("storyLook")
+            skipButton
         }
     }
 
@@ -105,6 +112,7 @@ struct StoryView: View {
             Button("Next phone") { start(run + 1) }
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("nextPhone")
+            skipButton
         }
     }
 

@@ -4,6 +4,8 @@ import SwiftUI
 /// kept visibly separate so that people learn the phone, not AEGIS.
 struct RehearsalView: View {
     @State private var model: RehearsalModel
+    private let leaveTitle: String
+    private let leave: (RehearsalModel) -> Void
     private let finished: (RehearsalSession) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -12,8 +14,11 @@ struct RehearsalView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var goalIsFocused: Bool
 
-    init(model: RehearsalModel, finished: @escaping (RehearsalSession) -> Void) {
+    init(model: RehearsalModel, leaveTitle: String = "Stop for now", leave: @escaping (RehearsalModel) -> Void = { $0.stop() },
+         finished: @escaping (RehearsalSession) -> Void) {
         _model = State(initialValue: model)
+        self.leaveTitle = leaveTitle
+        self.leave = leave
         self.finished = finished
     }
 
@@ -23,8 +28,8 @@ struct RehearsalView: View {
             Group {
                 if sideBySide {
                     HStack(alignment: .top, spacing: 32) {
-                        ScrollView { guide }.frame(maxWidth: 400)
-                        phoneScroll.frame(maxWidth: 440)
+                        ScrollView { VStack(spacing: 16) { guide; leaveButton } }.frame(maxWidth: 400)
+                        phoneScroll(withLeave: false).frame(maxWidth: 440)
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity)
@@ -33,14 +38,14 @@ struct RehearsalView: View {
                     // neither half is squeezed into an unreadable strip.
                     ScrollViewReader { proxy in
                         ScrollView {
-                            VStack(spacing: 16) { guide; phone }.padding(16)
+                            VStack(spacing: 16) { guide; phone; leaveButton }.padding(16)
                         }
                         .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
                     }
                 } else {
                     VStack(spacing: 12) {
                         guide
-                        phoneScroll
+                        phoneScroll(withLeave: true)
                     }
                     .padding(16)
                 }
@@ -65,10 +70,23 @@ struct RehearsalView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.session.stepIndex)
     }
 
-    private var phoneScroll: some View {
+    private var leaveButton: some View {
+        Button(leaveTitle) { leave(model) }
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("leave")
+    }
+
+    private func phoneScroll(withLeave: Bool) -> some View {
         ScrollViewReader { proxy in
-            ScrollView { phone.padding(4) }
+            ScrollView {
+                VStack(spacing: 16) {
+                    phone
+                    if withLeave { leaveButton }
+                }
+                .padding(4)
+            }
                 .scrollBounceBehavior(.basedOnSize)
+                .solidEdges()
                 .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
         }
     }
@@ -81,11 +99,14 @@ struct RehearsalView: View {
     private var guide: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                HelpMarks(level: model.session.plan.level)
-                Text(model.session.plan.level.promise)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.quietInk)
-                    .accessibilityHidden(true)
+                HStack(alignment: .firstTextBaseline) {
+                    HelpMarks(level: model.session.plan.level)
+                    Text(model.session.plan.level.promise)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.quietInk)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(model.session.plan.level.promise)
                 Spacer()
                 Text("\(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)")
                     .font(.subheadline.monospacedDigit())
@@ -115,7 +136,6 @@ struct RehearsalView: View {
             HStack(spacing: 12) {
                 Button("Help me", systemImage: "hand.raised", action: model.askForHelp)
                     .buttonStyle(QuietButtonStyle())
-                    .disabled(model.session.delivered == .demonstration)
                     .accessibilityIdentifier("help")
                 Button("Say it again", systemImage: "speaker.wave.2", action: model.repeatGoal)
                     .labelStyle(.iconOnly)
@@ -156,11 +176,6 @@ struct RehearsalFlow: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .toolbar {
-            if model != nil, result == nil {
-                Button("Stop for now") { model?.stop() }
-            }
-        }
         .onDisappear { voice.stop() }
     }
 

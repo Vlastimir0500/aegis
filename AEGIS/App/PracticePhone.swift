@@ -15,7 +15,6 @@ struct PracticePhone: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.targetHeight) private var height
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var session: RehearsalSession { model.session }
     private var step: Step { session.step }
@@ -173,7 +172,7 @@ struct PracticePhone: View {
                 .contentTransition(.numericText())
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Amount")
-                .accessibilityValue(session.entry.isEmpty ? "Nothing entered" : "\(session.entry) dollars")
+                .accessibilityValue(session.entry.isEmpty ? "$0" : "$\(session.entry)")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                 ForEach(1..<10) { key($0) }
                 Color.clear.frame(height: 1).accessibilityHidden(true)
@@ -209,12 +208,10 @@ struct PracticePhone: View {
     private func button(_ id: String, measuresTouch: Bool = false, action: (() -> Void)? = nil,
                         @ViewBuilder label: () -> some View) -> some View {
         let isTarget = model.helpTarget == id
-        let dims = model.isDemonstrating && !isTarget && contrast != .increased
         return Button { if let action { action() } else { model.choose(id) } } label: {
             label().foregroundStyle(Color.ink).contentShape(.rect)
         }
         .buttonStyle(PressStyle())
-        .opacity(dims ? 0.45 : 1)
         .modifier(TouchMeasure(isOn: measuresTouch, record: model.recordTouch))
         .anchorPreference(key: TargetFrames.self, value: .bounds) { [id: $0] }
         .accessibilityHint(isTarget ? "Suggested next" : "")
@@ -285,7 +282,8 @@ struct FactsTable: View {
 }
 
 /// Levels 2 and 3: a ring around the control, and for a demonstration a
-/// fingertip that travels to it and presses.
+/// fingertip that travels to its corner and presses. Other controls are not
+/// faded and the fingertip stays off the words, so everything remains readable.
 private struct HelpPointer: View {
     var frame: CGRect
     var container: CGSize
@@ -303,12 +301,13 @@ private struct HelpPointer: View {
                 .scaleEffect(pulse && !reduceMotion ? 1.02 : 1)
                 .position(x: frame.midX, y: frame.midY)
             if demonstrates, !reduceMotion {
-                Circle()
-                    .fill(Color.aegis.opacity(0.35))
-                    .overlay { Circle().strokeBorder(Color.aegis, lineWidth: 3) }
-                    .frame(width: 46, height: 46)
-                    .scaleEffect(pulse && arrived ? 0.8 : 1)
-                    .position(arrived ? CGPoint(x: frame.midX, y: frame.midY) : CGPoint(x: container.width / 2, y: container.height - 24))
+                Image(systemName: "hand.point.up.left.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Color.paper)
+                    .frame(width: 42, height: 42)
+                    .background(Color.aegis, in: .circle)
+                    .scaleEffect(pulse && arrived ? 0.85 : 1)
+                    .position(arrived ? CGPoint(x: frame.maxX - 6, y: frame.maxY + 4) : CGPoint(x: container.width - 24, y: container.height - 24))
             }
         }
         .task {

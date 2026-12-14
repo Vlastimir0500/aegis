@@ -45,7 +45,8 @@ struct MessageCheckView: View {
                 .padding(16)
                 .background(Color.card, in: .rect(cornerRadius: 18))
                 .accessibilityIdentifier("messageText")
-            PhotosPicker(selection: $picked, matching: .screenshots) {
+            // The label closure is Sendable, so it captures the value, not the view.
+            PhotosPicker(selection: $picked, matching: .screenshots) { [isReading] in
                 Label(isReading ? "Reading…" : "Choose a screenshot", systemImage: "photo")
             }
             .buttonStyle(QuietButtonStyle())
@@ -53,7 +54,6 @@ struct MessageCheckView: View {
             if let problem { Text(problem).font(.body) }
             Button("Show me what to notice", action: look)
                 .buttonStyle(MainButtonStyle())
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("look")
             if let cues { result(cues) }
         }
@@ -93,6 +93,11 @@ struct MessageCheckView: View {
 
     private func look() {
         isTyping = false
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            problem = "Paste or type the message first."
+            return
+        }
+        problem = nil
         let language = NLLanguageRecognizer()
         language.processString(text)
         let english = language.languageHypotheses(withMaximum: 3)[.english] ?? 0

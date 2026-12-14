@@ -7,6 +7,7 @@ struct IndexCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isDrawn = false
+    @ScaledMetric(relativeTo: .title) private var diameter = 132.0
 
     private struct Part: Identifiable {
         var name: String, missing: String
@@ -62,10 +63,8 @@ struct IndexCard: View {
             .rotationEffect(.degrees(-90))
             Text(summary.index.formatted(.percent.precision(.fractionLength(0))))
                 .font(.title.bold().monospacedDigit())
-                .minimumScaleFactor(0.5)
-                .padding(20)
         }
-        .frame(width: 132, height: 132)
+        .frame(width: min(diameter, 260), height: min(diameter, 260))
         .padding(7)
         .accessibilityElement()
         .accessibilityLabel("Independence")
@@ -75,6 +74,7 @@ struct IndexCard: View {
 
 struct IndependenceView: View {
     @Environment(AppModel.self) private var app
+    @State private var explains = false
 
     var body: some View {
         Page {
@@ -94,7 +94,10 @@ struct IndependenceView: View {
                     }
                 }
             }
-            DisclosureGroup("How this is worked out") {
+            Button(explains ? "Hide how this is worked out" : "How this is worked out") { explains.toggle() }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("explain")
+            if explains {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Each finished step earns full credit when done alone, and less when a hint, a highlight, or a demonstration came first. Steps that move money or share a code count double.")
                     Text("A task that ends with the wrong result earns nothing. One stopped part-way can earn at most half.")
@@ -102,9 +105,7 @@ struct IndependenceView: View {
                     Text("Time is never part of it. This describes practice inside AEGIS. It is not a test of ability or health.")
                 }
                 .font(.body)
-                .padding(.top, 12)
             }
-            .font(.title3.weight(.medium))
         }
         .navigationTitle("Independence")
         #if os(iOS)
@@ -135,41 +136,22 @@ struct SettingsView: View {
             Text("Settings").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Card {
                 Toggle("Read each step aloud", isOn: $app.preferences.readsAloud).font(.title3)
-                VStack(alignment: .leading) {
-                    Text("Speaking speed").font(.title3)
-                    Slider(value: $app.preferences.speechRate, in: 0.34...0.56) { Text("Speaking speed") }
-                        minimumValueLabel: { Image(systemName: "tortoise").accessibilityLabel("Slower") }
-                        maximumValueLabel: { Image(systemName: "hare").accessibilityLabel("Faster") }
-                }
+                Choices(title: "Speaking speed", selection: $app.preferences.speechRate,
+                        options: [("Slower", 0.4), ("Usual", 0.46), ("Faster", 0.52)])
                 Button("Hear an example") { voice.say("Take all the time you like.", rate: app.preferences.speechRate) }
                     .buttonStyle(QuietButtonStyle())
             }
             Card {
-                Text("How long help waits").font(.title3)
-                Picker("How long help waits", selection: $app.preferences.paceMultiplier) {
-                    Text("Sooner").tag(0.7)
-                    Text("My pace").tag(1.0)
-                    Text("Longer").tag(1.8)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                Text("When something is new").font(.title3)
-                Picker("When something is new", selection: $app.preferences.opening) {
-                    Text("Show me first").tag(Opening.showMeFirst)
-                    Text("Let me try first").tag(Opening.letMeTryFirst)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                Choices(title: "How long help waits", selection: $app.preferences.paceMultiplier,
+                        options: [("Sooner", 0.7), ("My pace", 1.0), ("Longer", 1.8)])
             }
             Card {
-                Text("Button size").font(.title3)
-                Picker("Button size", selection: $app.preferences.targetSize) {
-                    Text("Standard").tag(TargetSize.standard)
-                    Text("Large").tag(TargetSize.large)
-                    Text("Extra large").tag(TargetSize.extraLarge)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                Choices(title: "When something is new", selection: $app.preferences.opening,
+                        options: [("Show me first", .showMeFirst), ("Let me try first", .letMeTryFirst)])
+            }
+            Card {
+                Choices(title: "Button size", selection: $app.preferences.targetSize,
+                        options: [("Standard", .standard), ("Large", .large), ("Extra large", .extraLarge)])
                 Text("Text size follows your device’s own setting.").font(.body).foregroundStyle(Color.quietInk)
             }
             Card {
