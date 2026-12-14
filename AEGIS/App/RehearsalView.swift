@@ -40,14 +40,16 @@ struct RehearsalView: View {
                         ScrollView {
                             VStack(spacing: 16) { guide; phone; leaveButton }.padding(16)
                         }
+                        .solidEdges()
                         .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
                     }
                 } else {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 8) {
                         guide
                         phoneScroll(withLeave: true)
                     }
-                    .padding([.horizontal, .top], 16)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
                 }
             }
         }
@@ -96,22 +98,31 @@ struct RehearsalView: View {
         withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id) }
     }
 
+    private var status: some View {
+        HStack(alignment: .firstTextBaseline) {
+            HelpMarks(level: model.session.plan.level).accessibilityHidden(true)
+            Text(model.session.plan.level.promise).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(Color.quietInk)
+    }
+
+    private var count: some View {
+        let number = model.session.stepIndex + 1, total = model.session.rehearsal.steps.count
+        return Text("\(number) of \(total)")
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(Color.quietInk)
+            .accessibilityLabel("Step \(number) of \(total)")
+    }
+
+    /// Kept compact so that every choice on the practice phone is visible
+    /// without scrolling on a standard iPhone at the default text size.
     private var guide: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                HStack(alignment: .firstTextBaseline) {
-                    HelpMarks(level: model.session.plan.level)
-                    Text(model.session.plan.level.promise)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.quietInk)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(model.session.plan.level.promise)
-                Spacer()
-                Text("\(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Color.quietInk)
-                    .accessibilityLabel("Step \(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)")
+        VStack(alignment: .leading, spacing: 8) {
+            // One row when it fits, two when the text is larger.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { status; Spacer(); count }
+                VStack(alignment: .leading, spacing: 6) { status; count }
             }
             Text(model.step.goal)
                 .font(.title3.weight(.semibold))
@@ -140,7 +151,7 @@ struct RehearsalView: View {
             }
             .buttonStyle(QuietButtonStyle())
         }
-        .padding(16)
+        .padding(14)
         .background(Color.card, in: .rect(cornerRadius: 22))
     }
 }

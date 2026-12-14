@@ -25,14 +25,17 @@ struct PracticePhone: View {
             Text(step.kind == .message || step.heading == "Home" ? step.heading : session.rehearsal.brand)
                 .font(.headline)
                 .foregroundStyle(Color.paper)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .background(tint)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 screen
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .id("\(session.stepIndex)")
             .transition(.opacity)
@@ -94,7 +97,7 @@ struct PracticePhone: View {
     }
 
     private var rows: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             ForEach(step.controls) { c in
                 button(c.id) {
                     HStack(spacing: 14) {
@@ -166,7 +169,7 @@ struct PracticePhone: View {
     }
 
     private var keypad: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             Text(session.entry.isEmpty ? "$0" : "$\(session.entry)")
                 .font(.system(.largeTitle, design: .rounded).bold())
                 .contentTransition(.numericText())
@@ -272,7 +275,7 @@ struct FactsTable: View {
                     Text(fact.value).font(.title3.weight(.semibold)).multilineTextAlignment(.trailing)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 12)
+                .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
             }
         }
