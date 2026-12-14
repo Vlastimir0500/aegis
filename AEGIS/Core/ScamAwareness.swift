@@ -1,0 +1,208 @@
+import Foundation
+
+/// A fictional message for practice. Every domain uses the reserved `.example`
+/// suffix, so no link can ever lead anywhere.
+public struct ScamMessage: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var sender: String
+    public var text: String
+    /// Whether the author wrote it to deserve an extra check.
+    public var deservesCheck: Bool
+
+    public init(_ id: String, from sender: String, _ text: String, deservesCheck: Bool) {
+        self.id = id
+        self.sender = sender
+        self.text = text
+        self.deservesCheck = deservesCheck
+    }
+}
+
+public enum CueKind: String, Codable, CaseIterable, Sendable {
+    case urgency, payment, credentials, impersonation, link, secrecy
+
+    public var title: String {
+        switch self {
+        case .urgency: "It is hurrying you"
+        case .payment: "It asks for money"
+        case .credentials: "It asks for a code or password"
+        case .impersonation: "It says who it is, but cannot prove it"
+        case .link: "It wants you to use its link"
+        case .secrecy: "It asks you to keep quiet"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .urgency: "A deadline leaves less time to think. A genuine organization can wait while you check."
+        case .payment: "Requests for a fee, a gift card, or a transfer are worth confirming in a way you already trust."
+        case .credentials: "Codes and passwords are like keys. An organization you contact yourself will not need you to send them in a message."
+        case .impersonation: "Anyone can type any name in a message. Contacting the organization yourself settles it."
+        case .link: "A link shows where the sender wants you to go. Opening the app or typing the address yourself takes you where you want to go."
+        case .secrecy: "Someone who has your interests at heart will not mind you asking a person you trust."
+        }
+    }
+}
+
+public struct Cue: Equatable, Identifiable, Sendable {
+    public var kind: CueKind
+    /// The words that triggered the cue, quoted back to the person.
+    public var quote: String
+    public var id: CueKind { kind }
+}
+
+/// Finds wording that deserves a second look.
+///
+/// There is deliberately no score and no verdict: the result is a list of
+/// things to notice. An empty list means "no cues found", which is not the same
+/// as "safe", and the interface must say so.
+public struct CueDetector: Sendable {
+    private struct Rule: Sendable {
+        let kind: CueKind
+        let pattern: String
+    }
+
+    // Phrases rather than single words, to keep everyday messages quiet.
+    private static let rules: [Rule] = [
+        .init(kind: .urgency, pattern: #"\b(urgent(ly)?|immediately|right away|act now|asap|final (notice|warning|reminder|attempt)|last (chance|warning))\b"#),
+        .init(kind: .urgency, pattern: #"\b(within|in the next|in) \d+ ?(minutes?|mins?|hours?|hrs?)\b"#),
+        .init(kind: .urgency, pattern: #"\b(before|by) (midnight|tonight|5 ?pm today|the end of (the )?day)\b"#),
+        .init(kind: .urgency, pattern: #"\b(will be|is being|has been|have been) (returned to sender|suspended|locked|closed|cancell?ed|terminated|blocked|disconnected|deactivated)\b"#),
+        .init(kind: .urgency, pattern: #"\b(expires?|ends?) (today|tonight|soon|in \d+)\b"#),
+
+        .init(kind: .payment, pattern: #"\bgift ?cards?\b|\bwire (transfer|the money|\$)|\bbitcoin\b|\bcrypto(currency)?\b"#),
+        .init(kind: .payment, pattern: #"\b(pay|send|transfer|owe)\b[^.!?\n]{0,30}[$£€]\s?\d"#),
+        .init(kind: .payment, pattern: #"[$£€]\s?\d[\d,.]*\s*(fee|fine|charge|toll|customs|redelivery|deposit)\b"#),
+        .init(kind: .payment, pattern: #"\b(release|delivery|redelivery|customs|processing|handling|shipping|admin|small) fee\b"#),
+        .init(kind: .payment, pattern: #"\b(you('ve| have)? won|prize|claim your|refund (is )?(waiting|due|pending))\b"#),
+
+        .init(kind: .credentials, pattern: #"\b(send|share|reply with|tell|give|read|confirm|enter|verify|provide|update)\b[^.!?\n]{0,40}\b(pass ?(code|word)|pin( number)?|security code|verification code|one[- ]time code|6[- ]digit code|social security|ssn|card (number|details)|bank details|account number|login)\b"#),
+        .init(kind: .credentials, pattern: #"\b(reply with|send (me|us)|tell (me|us)|give (me|us)|read (me|us)) (the|your|that) (code|pin|password)\b"#),
+        .init(kind: .credentials, pattern: #"\bwhat('s| is) (the|your) (code|pin|password)\b"#),
+        .init(kind: .credentials, pattern: #"\b(verify|confirm|validate) your (identity|account|information|details)\b"#),
+
+        .init(kind: .impersonation, pattern: #"\b(this is|from|calling from|on behalf of)\b[^.!?\n]{0,25}\b(bank|irs|social security|medicare|police|fraud (team|department)|tax (office|department)|tech(nical)? support|security team|customer (service|care|support))\b"#),
+        .init(kind: .impersonation, pattern: #"\b(new|different|changed my) (phone|number)\b|\b(lost|broke|dropped) my phone\b"#),
+        .init(kind: .impersonation, pattern: #"\bdear (customer|user|client|account holder|member|winner)\b"#),
+
+        .init(kind: .secrecy, pattern: #"\b(don'?t|do not|please don'?t) (tell|mention|discuss|share this|say anything)\b"#),
+        .init(kind: .secrecy, pattern: #"\bkeep (this|it) (a secret|secret|between us|private|quiet|confidential)\b|\bjust between us\b"#),
+    ]
+
+    private let compiled: [(CueKind, NSRegularExpression)]
+    private let link: NSRegularExpression
+
+    public init() {
+        compiled = Self.rules.map { rule in
+            // Patterns are constants covered by tests; failure is a programming error.
+            (rule.kind, try! NSRegularExpression(pattern: rule.pattern, options: .caseInsensitive))
+        }
+        link = try! NSRegularExpression(
+            pattern: #"\b(?:https?://|www\.)\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|co|uk|us|io|ly|me|xyz|top|shop|site|online|biz|app|link|click|example)\b(?:/\S*)?"#,
+            options: .caseInsensitive
+        )
+    }
+
+    /// Longest text examined, so that pasted documents stay instant.
+    public static let maximumLength = 5_000
+
+    public func cues(in raw: String) -> [Cue] {
+        let text = Self.normalized(raw)
+        let range = NSRange(text.startIndex..., in: text)
+        var found: [CueKind: String] = [:]
+        for (kind, regex) in compiled where found[kind] == nil {
+            if let m = regex.firstMatch(in: text, range: range), let r = Range(m.range, in: text) {
+                found[kind] = String(text[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        if let m = link.firstMatch(in: text, range: range), let r = Range(m.range, in: text) {
+            found[.link] = String(text[r])
+        }
+        return CueKind.allCases.compactMap { kind in found[kind].map { Cue(kind: kind, quote: $0) } }
+    }
+
+    /// Folds curly quotes, full-width letters, invisible characters, and line
+    /// breaks from text recognition, which otherwise hide wording from the rules.
+    static func normalized(_ raw: String) -> String {
+        let folded = String(raw.prefix(maximumLength)).precomposedStringWithCompatibilityMapping
+        var out = ""
+        for u in folded.unicodeScalars {
+            switch u {
+            case "\u{2019}", "\u{2018}", "\u{02BC}": out.unicodeScalars.append("'")
+            case "\u{200B}"..."\u{200F}", "\u{2060}", "\u{FEFF}", "\u{00AD}": continue
+            case "\n", "\r", "\t", "\u{00A0}", "\u{2028}": out.append(" ")
+            default: out.unicodeScalars.append(u)
+            }
+        }
+        return out
+    }
+
+    /// The rehearsal that best matches what was found, so that a confusing
+    /// real moment becomes something to practice.
+    public static func practice(for cues: [Cue]) -> ScenarioID {
+        let kinds = Set(cues.map(\.kind))
+        if kinds.contains(.credentials) || kinds.contains(.impersonation) || kinds.contains(.link)
+            || kinds.contains(.urgency) || kinds.contains(.secrecy) { return .deliveryMessage }
+        return kinds.contains(.payment) ? .payBill : .unfamiliarScreen
+    }
+}
+
+/// Signal-detection scoring. Accuracy alone would reward someone who became
+/// suspicious of everything; separating sensitivity from bias does not.
+public struct DetectionScore: Equatable, Codable, Sendable {
+    public private(set) var hits = 0
+    public private(set) var misses = 0
+    public private(set) var falseAlarms = 0
+    public private(set) var correctRejections = 0
+
+    public init() {}
+
+    public mutating func record(deservedCheck: Bool, choseToCheck: Bool) {
+        switch (deservedCheck, choseToCheck) {
+        case (true, true): hits += 1
+        case (true, false): misses += 1
+        case (false, true): falseAlarms += 1
+        case (false, false): correctRejections += 1
+        }
+    }
+
+    public var isMeasurable: Bool { hits + misses > 0 && falseAlarms + correctRejections > 0 }
+
+    /// Log-linear correction (Hautus 1995): finite even with perfect answers.
+    private var zHit: Double { Normal.quantile((Double(hits) + 0.5) / (Double(hits + misses) + 1)) }
+    private var zFalse: Double { Normal.quantile((Double(falseAlarms) + 0.5) / (Double(falseAlarms + correctRejections) + 1)) }
+
+    /// Ability to tell messages apart. `nil` until both kinds have been seen.
+    public var sensitivity: Double? { isMeasurable ? zHit - zFalse : nil }
+    /// Below zero leans toward checking everything, above zero toward trusting.
+    public var bias: Double? { isMeasurable ? -0.5 * (zHit + zFalse) : nil }
+}
+
+public enum Normal {
+    /// Inverse normal CDF: Acklam's rational approximation plus one Halley step.
+    public static func quantile(_ p: Double) -> Double {
+        guard p > 0 else { return -.infinity }
+        guard p < 1 else { return .infinity }
+        let a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00]
+        let b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01]
+        let c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00]
+        let d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00]
+        func poly(_ k: [Double], _ x: Double) -> Double { k.reduce(0) { $0 * x + $1 } }
+        var x: Double
+        if p < 0.02425 {
+            let q = (-2 * log(p)).squareRoot()
+            x = poly(c, q) / (poly(d, q) * q + 1)
+        } else if p > 1 - 0.02425 {
+            let q = (-2 * log(1 - p)).squareRoot()
+            x = -poly(c, q) / (poly(d, q) * q + 1)
+        } else {
+            let q = p - 0.5, r = q * q
+            x = poly(a, r) * q / (poly(b, r) * r + 1)
+        }
+        let e = cdf(x) - p
+        let u = e * (2 * Double.pi).squareRoot() * exp(x * x / 2)
+        x -= u / (1 + x * u / 2)
+        return x
+    }
+
+    public static func cdf(_ x: Double) -> Double { 0.5 * erfc(-x / 2.0.squareRoot()) }
+}
