@@ -28,8 +28,8 @@ struct AEGISApp: App {
 // MARK: Shortcuts and Siri
 
 extension ScenarioID: AppEnum {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Practice"
-    static let caseDisplayRepresentations: [ScenarioID: DisplayRepresentation] = [
+    public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Practice"
+    public static let caseDisplayRepresentations: [ScenarioID: DisplayRepresentation] = [
         .sendMoney: "Send money",
         .deliveryMessage: "Check a delivery message",
         .videoCall: "Video call family",
