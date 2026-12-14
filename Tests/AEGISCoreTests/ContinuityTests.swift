@@ -173,7 +173,8 @@ private let day = 86_400.0
         let probabilities = [Double.leastNonzeroMagnitude, Double.leastNonzeroMagnitude * 1024, Double.leastNormalMagnitude / 8,
                              Double.leastNormalMagnitude, 1e-100, 0.5, 1.0.nextDown]
         let values = probabilities.map(Normal.quantile)
-        #expect(values.allSatisfy(\.isFinite))
+        let allFinite = values.allSatisfy(\.isFinite)
+        #expect(allFinite)
         #expect(values == values.sorted())
         #expect(abs(values[0] + 38.467405617144344) < 1e-6)
         #expect(Normal.quantile(.nan).isNaN)
