@@ -170,11 +170,11 @@ AEGIS beats classic tracing and a running average in every family. It does not a
 
 ## What to practice next: a negative result
 
-The skill model includes forgetting, so it can ask which rehearsal would leave the most understanding a month from now. That planner was built and compared with simpler choices over 15 sessions in three weeks and 6 sessions in two weeks. Each simulated person had 10 or so skills shared between five rehearsals.
+The skill model includes forgetting, so it can ask which rehearsal would leave the most understanding a month from now. That planner was built and compared with simpler choices over 15 sessions in three weeks and 6 sessions in two weeks. Each simulated person had 11 skills, shared between five rehearsals.
 
 **Rule fixed before the first run:** the planner goes into the app only if it clearly beats rotation after a month, in both design families and both schedules. On the design sample (400 people, seeds from 0) it failed: with 15 sessions in the activation family the difference was +0.001 ± 0.003.
 
-On the larger sample below it leads rotation by at most 0.004 over 15 sessions, and by up to 0.017 over 6. It also causes more errors in every case. The app uses rotation. The planner remains in `Benchmarks/` as a record.
+On the larger sample below it leads rotation by at most 0.004 over 15 sessions, and by up to 0.017 over 6. It also causes more errors than rotation in every case. The app uses rotation. The planner remains in `Benchmarks/` as a record.
 
 "Weakest first", perhaps the most intuitive choice, was usually the worst.
 
