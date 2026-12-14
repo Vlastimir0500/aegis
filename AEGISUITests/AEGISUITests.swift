@@ -167,12 +167,18 @@ final class AEGISUITests: XCTestCase {
 
     private func audit(_ screen: String, stop: Int, in area: XCUIElement?, seenWhole: inout Set<String>, deferred: inout [String: String]) throws {
         // Everything inside a scrolling area, and whether all of it is in view.
-        var whole: Set<String> = [], cut: Set<String> = []
+        // Elements are told apart by label and by position in the content, so
+        // that one of several equal labels cannot stand in for another.
+        var whole: Set<String> = []
+        var cut: [String: String] = [:]
         for index in 0..<app.scrollViews.count {
             let scrollView = app.scrollViews.element(boundBy: index)
             let view = visiblePart(of: scrollView)
-            for e in try descendants(of: scrollView.snapshot()) where !e.label.isEmpty {
-                if view.insetBy(dx: -1, dy: -1).contains(e.frame) { whole.insert(key(e.elementType, e.label)) } else { cut.insert(place(e.label, e.frame)) }
+            let tree = try scrollView.snapshot()
+            let contentTop = tree.children.first { !$0.label.contains("scroll bar") }?.frame.minY ?? 0
+            for e in descendants(of: tree) where !e.label.isEmpty {
+                let identity = "area \(index) " + place(e.label, e.frame.offsetBy(dx: 0, dy: -contentTop))
+                if view.insetBy(dx: -1, dy: -1).contains(e.frame) { whole.insert(identity) } else { cut[place(e.label, e.frame)] = identity }
             }
         }
         var found = 0
@@ -180,8 +186,8 @@ final class AEGISUITests: XCTestCase {
         try app.performAccessibilityAudit { issue in
             let text = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
             let finding = "\(issue.compactDescription) | \(issue.detailedDescription) | \(text)".replacingOccurrences(of: "\n", with: " ")
-            if let e = issue.element, cut.contains(self.place(e.label, e.frame)) {
-                postponed[self.key(e.elementType, e.label)] = finding
+            if let e = issue.element, let identity = cut[self.place(e.label, e.frame)] {
+                postponed[identity] = finding
                 print("AUDIT-CUT-OFF [\(screen) stop \(stop)] \(finding)")
                 return true
             }
@@ -194,7 +200,6 @@ final class AEGISUITests: XCTestCase {
         if found > 0 { photo("audit-\(screen)-\(stop)") }
     }
 
-    private func key(_ type: XCUIElement.ElementType, _ label: String) -> String { "\(type.rawValue)|\(label)" }
     private func place(_ label: String, _ f: CGRect) -> String { "\(label)|\(Int(f.minX.rounded()))|\(Int(f.minY.rounded()))" }
 
     private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
