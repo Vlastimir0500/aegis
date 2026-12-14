@@ -86,14 +86,13 @@ struct RehearsalView: View {
                 .padding(4)
             }
                 .scrollBounceBehavior(.basedOnSize)
-                .solidEdges()
                 .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
         }
     }
 
     private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
         guard let id else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id, anchor: .center) }
+        withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id) }
     }
 
     private var guide: some View {
@@ -133,15 +132,12 @@ struct RehearsalView: View {
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 12) {
-                Button("Help me", systemImage: "hand.raised", action: model.askForHelp)
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityIdentifier("help")
-                Button("Say it again", systemImage: "speaker.wave.2", action: model.repeatGoal)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(QuietButtonStyle())
-                    .frame(maxWidth: 88)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                Button("Help me", action: model.askForHelp).accessibilityIdentifier("help")
+                Button("Say it again", action: model.repeatGoal).accessibilityIdentifier("repeat")
             }
+            .buttonStyle(QuietButtonStyle())
         }
         .padding(16)
         .background(Color.card, in: .rect(cornerRadius: 22))

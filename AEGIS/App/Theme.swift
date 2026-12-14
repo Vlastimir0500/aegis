@@ -78,21 +78,11 @@ struct Page<Content: View>: View {
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
-        .solidEdges()
+        // Ends the page at the bars instead of running underneath them, where
+        // the system would show words blurred and faded.
+        .padding(.vertical, 1)
         .background(Color.paper.ignoresSafeArea())
         .foregroundStyle(Color.ink)
-    }
-}
-
-extension View {
-    /// Keeps words at the edge of a scrolling page at full contrast. The system
-    /// default fades them out.
-    @ViewBuilder func solidEdges() -> some View {
-        if #available(iOS 26, macOS 26, *) {
-            scrollEdgeEffectStyle(.hard, for: .all)
-        } else {
-            self
-        }
     }
 }
 

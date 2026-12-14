@@ -43,7 +43,7 @@ struct PracticePhone: View {
         .overlayPreferenceValue(TargetFrames.self) { frames in
             GeometryReader { space in
                 if let id = model.helpTarget, let anchor = frames[id] {
-                    HelpPointer(frame: space[anchor], container: space.size, demonstrates: model.isDemonstrating)
+                    HelpPointer(frame: space[anchor], demonstrates: model.isDemonstrating)
                         .id("\(session.stepIndex)-\(id)-\(model.isDemonstrating)")
                 }
             }
@@ -282,39 +282,34 @@ struct FactsTable: View {
 }
 
 /// Levels 2 and 3: a ring around the control, and for a demonstration a
-/// fingertip that travels to its corner and presses. Other controls are not
-/// faded and the fingertip stays off the words, so everything remains readable.
+/// fingertip at its corner that presses. Other controls are not faded, and the
+/// fingertip never crosses them or covers words, so everything stays readable.
 private struct HelpPointer: View {
     var frame: CGRect
-    var container: CGSize
     var demonstrates: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var arrived = false
-    @State private var pulse = false
+    @State private var isPressing = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(Color.aegis, lineWidth: 5)
                 .frame(width: frame.width + 10, height: frame.height + 10)
-                .scaleEffect(pulse && !reduceMotion ? 1.02 : 1)
                 .position(x: frame.midX, y: frame.midY)
-            if demonstrates, !reduceMotion {
+            if demonstrates {
                 Image(systemName: "hand.point.up.left.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(Color.paper)
                     .frame(width: 42, height: 42)
                     .background(Color.aegis, in: .circle)
-                    .scaleEffect(pulse && arrived ? 0.85 : 1)
-                    .position(arrived ? CGPoint(x: frame.maxX - 6, y: frame.maxY + 4) : CGPoint(x: container.width - 24, y: container.height - 24))
+                    .scaleEffect(isPressing ? 0.8 : 1)
+                    .position(x: frame.maxX - 6, y: frame.maxY + 4)
             }
         }
-        .task {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9)) { arrived = true }
-            try? await Task.sleep(for: .seconds(0.9))
-            withAnimation(.easeInOut(duration: 0.8).repeatCount(6, autoreverses: true)) { pulse = true }
+        .onAppear {
+            guard demonstrates, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.6).repeatCount(6, autoreverses: true)) { isPressing = true }
         }
     }
 }
