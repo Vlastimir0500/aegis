@@ -97,16 +97,20 @@ public struct FittsModel: Equatable, Sendable {
 
     /// `nil` when the data cannot identify a slope.
     public init?(difficulty x: [Double], time y: [Double]) {
-        guard x.count == y.count, x.count >= 3 else { return nil }
+        guard x.count == y.count, x.count >= 3, x.allSatisfy(\.isFinite), y.allSatisfy(\.isFinite) else { return nil }
         let n = Double(x.count)
         let mx = x.reduce(0, +) / n, my = y.reduce(0, +) / n
         let sxx = x.reduce(0) { $0 + ($1 - mx) * ($1 - mx) }
-        guard sxx > 1e-9 else { return nil }
+        guard sxx.isFinite, sxx > 1e-9 else { return nil }
         let sxy = zip(x, y).reduce(0) { $0 + ($1.0 - mx) * ($1.1 - my) }
         let syy = y.reduce(0) { $0 + ($1 - my) * ($1 - my) }
+        guard sxy.isFinite, syy.isFinite else { return nil }
         slope = sxy / sxx
         intercept = my - slope * mx
-        r2 = syy > 0 ? sxy * sxy / (sxx * syy) : 1
+        // Normalize before squaring so large, finite sums do not yield ∞/∞.
+        let correlation = syy > 0 ? sxy / sxx.squareRoot() / syy.squareRoot() : 1
+        guard slope.isFinite, intercept.isFinite, correlation.isFinite else { return nil }
+        r2 = min(1, correlation * correlation)
     }
 
     public func time(distance: Double, width: Double) -> Double {

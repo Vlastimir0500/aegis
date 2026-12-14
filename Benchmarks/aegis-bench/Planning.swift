@@ -43,6 +43,7 @@ private func simulatePlanning(_ arm: Chooser, _ family: Family, days: [Double], 
     }
     var dice = SeededGenerator(seed: seed &+ 77), learner = Learner()
     var visits: [ScenarioID: Int] = [:], day = 0.0, errors = 0.0, steps = 0.0
+    var lastVisits: [ScenarioID: Date] = [:]
     for (session, today) in days.enumerated() {
         if today > day { for k in usedSkills { people[k]!.pass(days: today - day) }; day = today }
         let now = start + day * 86_400
@@ -52,14 +53,14 @@ private func simulatePlanning(_ arm: Chooser, _ family: Family, days: [Double], 
         }
         let choice: ScenarioID
         switch arm {
-        case .planner: choice = ValuePlanner.next(for: learner, at: now)
+        case .planner: choice = ValuePlanner.next(for: learner, at: now, lastVisits: lastVisits)
         case .rotation: choice = scenarios[session % scenarios.count]
         case .random: choice = scenarios[min(Int(dice.unit() * Double(scenarios.count)), scenarios.count - 1)]
         case .blocked: choice = scenarios[session * scenarios.count / days.count]
         case .weakest:
             func level(_ s: ScenarioID) -> Double {
                 let m = Set(scenarioSteps[s]!.map(\.skill)).sorted { $0.rawValue < $1.rawValue }.map { k -> Double in
-                    var b = learner.belief(k); b.decay(to: now); return b.mastery(.unfamiliar)
+                    learner.belief(k).projected(to: now).mastery(.unfamiliar)
                 }
                 return m.reduce(0, +) / Double(m.count)
             }
@@ -68,22 +69,24 @@ private func simulatePlanning(_ arm: Chooser, _ family: Family, days: [Double], 
         // The layout changes on every second visit, as it does for someone learning well.
         let layout = scenarios.firstIndex(of: choice)! * 100 + visits[choice, default: 0] / 2
         visits[choice, default: 0] += 1
-        for (n, step) in scenarioSteps[choice]!.enumerated() {
+        for step in scenarioSteps[choice]! {
             let k = step.skill
             people[k]!.nextAttempt(&luck[k]!)
             let unfamiliar = !(seen[k] ?? []).isEmpty && !(seen[k]!.contains(layout))
-            let (level, wait) = engines[k]!.plan(run: session, unfamiliar: unfamiliar, stakes: step.stakes)
+            let (level, wait) = engines[k]!.plan(run: session, unfamiliar: unfamiliar, stakes: step.stakes, at: now)
             let seconds = exp(luck[k]!.normal(mean: log(times[k]!), sd: 0.45))
             let help: AssistanceLevel = wait.map { seconds >= $0 } == true ? level : .independent
             let alone = people[k]!.ability(layout: layout)
             let right = luck[k]!.unit() < alone + (max(0.98, alone) - alone) * lifts[k]![help.rawValue]
             engines[k]!.learn(right ? .success(help) : .error(help, atRememberedPlace: false), unfamiliar: unfamiliar, seconds: seconds,
-                              at: now + Double(n) * 60)
+                              at: now)
             people[k]!.practice(layout: layout, gain: World().gain(help: help, correct: right))
-            seen[k, default: []].insert(layout)
             errors += right ? 0 : 1
             steps += 1
         }
+        // Contexts become familiar at completion, just as in a full rehearsal.
+        for step in scenarioSteps[choice]! { seen[step.skill, default: []].insert(layout) }
+        lastVisits[choice] = now
     }
     func outcome() -> Double { usedSkills.reduce(0) { $0 + people[$1]!.ability(layout: 9_999) } / Double(usedSkills.count) }
     for k in usedSkills { people[k]!.pass(days: 7) }

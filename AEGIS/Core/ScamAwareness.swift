@@ -180,6 +180,7 @@ public struct DetectionScore: Equatable, Codable, Sendable {
 public enum Normal {
     /// Inverse normal CDF: Acklam's rational approximation plus one Halley step.
     public static func quantile(_ p: Double) -> Double {
+        guard !p.isNaN else { return .nan }
         guard p > 0 else { return -.infinity }
         guard p < 1 else { return .infinity }
         let a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00]
@@ -200,6 +201,9 @@ public enum Normal {
         }
         let e = cdf(x) - p
         let u = e * (2 * Double.pi).squareRoot() * exp(x * x / 2)
+        // In the subnormal tail the reciprocal density overflows. The initial
+        // rational estimate is still finite and accurate there.
+        guard u.isFinite else { return x }
         x -= u / (1 + x * u / 2)
         return x
     }

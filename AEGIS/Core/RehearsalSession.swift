@@ -37,11 +37,7 @@ public struct Learner: Equatable, Codable, Sendable {
     /// The variation to practice next.
     public func nextVariation(for s: ScenarioID, at date: Date, seed: UInt64) -> Variation {
         let skills = Set(ScenarioLibrary.make(s).steps.map(\.skill))
-        let now = skills.map { id -> SkillBelief in
-            var b = belief(id)
-            b.decay(to: date)
-            return b
-        }
+        let now = skills.sorted { $0.rawValue < $1.rawValue }.map { belief($0).projected(to: date) }
         let n = Double(max(1, now.count))
         return VariationPlanner.next(
             practiced: practiced[s] ?? [],
@@ -111,6 +107,8 @@ public struct RehearsalSession: Sendable {
     public let isPracticedLayout: Bool
 
     private var familiarity: Familiarity = .practiced
+    /// Opening a screen alone must not withdraw help or consume a spacing gap.
+    private var pendingPolicy = ScaffoldingPolicy()
     private var errors = 0
     private var evidenceRecorded = false
     private var stepStart: TimeInterval
@@ -162,13 +160,12 @@ public struct RehearsalSession: Sendable {
     private mutating func beginStep(_ now: TimeInterval) {
         let s = step
         familiarity = learner.familiarity(of: s.skill, scenario: rehearsal.scenario, variation: rehearsal.variation)
-        var belief = learner.belief(s.skill)
-        belief.decay(to: date)
-        learner.beliefs[s.skill] = belief
-        let before = learner.policies[s.skill]?.track(familiarity).level
-        let level = learner.policies[s.skill, default: ScaffoldingPolicy()].nextLevel(for: belief, on: familiarity, stakes: s.stakes)
+        let belief = learner.belief(s.skill).projected(to: date)
+        pendingPolicy = learner.policies[s.skill] ?? ScaffoldingPolicy()
+        let before = pendingPolicy.track(familiarity).level
+        let level = pendingPolicy.nextLevel(for: belief, on: familiarity, stakes: s.stakes)
         plan = ScaffoldingPolicy.plan(level: level, pace: learner.pace, paceMultiplier: paceMultiplier,
-                                      successesInARow: learner.policies[s.skill]?.track(familiarity).successesInARow ?? 0,
+                                      successesInARow: pendingPolicy.track(familiarity).successesInARow,
                                       opening: opening)
         plannedLevels.append(level)
         if let before { noteChange(of: s.skill, from: before, to: level) }
@@ -212,7 +209,10 @@ public struct RehearsalSession: Sendable {
     }
 
     /// Where a touch landed on its target. Used only to suggest larger targets.
-    public mutating func recordTouch(_ t: TouchOffset) { learner.motor.record(t) }
+    public mutating func recordTouch(_ t: TouchOffset) {
+        guard !isFinished else { return }
+        learner.motor.record(t)
+    }
 
     public mutating func type(_ digit: Int, _ now: TimeInterval) {
         guard !isFinished, step.kind == .keypad, (0...9).contains(digit), entry.count < 5,
@@ -222,6 +222,7 @@ public struct RehearsalSession: Sendable {
     }
 
     public mutating func erase(_ now: TimeInterval) {
+        guard !isFinished, step.kind == .keypad else { return }
         if !entry.isEmpty { entry.removeLast() }
         noteActivity(now)
     }
@@ -275,11 +276,12 @@ public struct RehearsalSession: Sendable {
 
     private mutating func record(_ e: Evidence) {
         evidenceRecorded = true
-        learner.beliefs[step.skill, default: SkillBelief()].observe(e, on: familiarity, at: date)
         guard e != .abandoned else { return }
+        learner.beliefs[step.skill, default: SkillBelief()].observe(e, on: familiarity, at: date)
         var isError = false
         if case .error = e { isError = true }
-        learner.policies[step.skill, default: ScaffoldingPolicy()].recordAttempt(on: familiarity, error: isError)
+        pendingPolicy.recordAttempt(on: familiarity, error: isError)
+        learner.policies[step.skill] = pendingPolicy
     }
 
     private mutating func close(finished: Bool) {

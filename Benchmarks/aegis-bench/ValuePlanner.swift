@@ -22,8 +22,8 @@ enum ValuePlanner {
     }
 
     /// The most valuable rehearsal. Equal values go to the one left longest.
-    static func next(for learner: Learner, at date: Date) -> ScenarioID {
-        func lastDone(_ s: ScenarioID) -> Date { learner.records.last { $0.scenario == s }?.date ?? .distantPast }
+    static func next(for learner: Learner, at date: Date, lastVisits: [ScenarioID: Date]) -> ScenarioID {
+        func lastDone(_ s: ScenarioID) -> Date { lastVisits[s] ?? .distantPast }
         var best = ScenarioID.allCases[0], bestValue = -Double.infinity
         for s in ScenarioID.allCases {
             let v = value(of: s, for: learner, at: date)
@@ -36,14 +36,12 @@ enum ValuePlanner {
         let later = date.addingTimeInterval(horizonDays * 86_400)
         func future(_ evidence: Evidence?) -> Double {
             var b = belief
-            b.decay(to: date)
             // Uses the real elapsed time, so that spacing counts.
-            if let evidence { b = belief; b.observe(evidence, on: .practiced, at: date) }
+            if let evidence { b.observe(evidence, on: .practiced, at: date) }
             b.decay(to: later)
             return b.mastery(.unfamiliar)
         }
-        var now = belief
-        now.decay(to: date)
+        let now = belief.projected(to: date)
         let p = now.predictedSuccess(.practiced, help: help)
         return p * future(.success(help)) + (1 - p) * future(.error(help, atRememberedPlace: false)) - future(nil)
     }

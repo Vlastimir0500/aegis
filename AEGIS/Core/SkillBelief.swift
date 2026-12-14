@@ -214,9 +214,9 @@ public struct SkillBelief: Equatable, Codable, Sendable {
     // MARK: Updating the belief
 
     public mutating func observe(_ evidence: Evidence, on familiarity: Familiarity, at date: Date? = nil) {
+        guard evidence != .abandoned else { return }
         let elapsed = date.flatMap { now in lastPracticed.map { now.timeIntervalSince($0) / 86_400 } }
         if let date { decay(to: date) }
-        guard evidence != .abandoned else { return }
 
         let help: AssistanceLevel
         switch evidence {
@@ -225,6 +225,7 @@ public struct SkillBelief: Equatable, Codable, Sendable {
         }
 
         var total = 0.0
+        var impossible: [Int] = []
         for i in hypotheses.indices {
             let p = hypotheses[i].parameters
             let g = model.guess(p, help), s = model.slip(p, help)
@@ -252,6 +253,12 @@ public struct SkillBelief: Equatable, Codable, Sendable {
             var post = StateVector(new: old.new * like.new, memorized: old.memorized * like.memorized,
                                    understood: old.understood * like.understood)
             let marginal = post.sum
+            // A custom hypothesis can assign zero probability to the event.
+            // Keep its prior state until we know whether any update is defined.
+            guard marginal.isFinite, marginal > 0 else {
+                impossible.append(i)
+                continue
+            }
             post.normalize(fallback: old)
             hypotheses[i].weight *= marginal
             hypotheses[i].state = learned(post, rate: model.learn(p, help), on: familiarity)
@@ -259,11 +266,11 @@ public struct SkillBelief: Equatable, Codable, Sendable {
         }
         // Keep every hypothesis alive so a surprising later run can revive it.
         let floor = 1e-6
-        if total.isFinite, total > 0 {
-            for i in hypotheses.indices { hypotheses[i].weight = max(hypotheses[i].weight / total, floor) }
-            let s = hypotheses.reduce(0) { $0 + $1.weight }
-            for i in hypotheses.indices { hypotheses[i].weight /= s }
-        }
+        guard total.isFinite, total > 0 else { return }
+        for i in impossible { hypotheses[i].weight = 0 }
+        for i in hypotheses.indices { hypotheses[i].weight = max(hypotheses[i].weight / total, floor) }
+        let s = hypotheses.reduce(0) { $0 + $1.weight }
+        for i in hypotheses.indices { hypotheses[i].weight /= s }
 
         observations += 1
         updateHalfLife(evidence, elapsedDays: elapsed)
@@ -295,7 +302,16 @@ public struct SkillBelief: Equatable, Codable, Sendable {
         halfLife = halfLife.clamped(to: model.halfLifeRange)
     }
 
-    /// Moves the belief toward the prior as time passes. Exponential with a
+    /// Preview the current belief for planning. Keep the original practice
+    /// date intact so that a later observation sees the whole retrieval gap.
+    public func projected(to date: Date) -> Self {
+        var preview = self
+        preview.decay(to: date)
+        return preview
+    }
+
+    /// Advances the date used by subsequent observations. Use projected(to:)
+    /// to read the estimate without moving that date. Exponential with a
     /// fixed target, so decaying by a then b equals decaying by a + b.
     /// A clock that runs backwards changes nothing.
     public mutating func decay(to date: Date) {

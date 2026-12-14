@@ -4,13 +4,13 @@ import Foundation
 /// A rule for how much help to give at one step, under test.
 protocol HelpPolicy {
     /// Level to plan, and seconds to wait before delivering it (`nil`: never).
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?)
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?)
     mutating func learn(_ e: Evidence, unfamiliar: Bool, seconds: Double, at: Date)
     /// Predicted unaided success, for policies that keep an estimate.
-    func prediction(unfamiliar: Bool) -> Double?
+    func prediction(unfamiliar: Bool, at date: Date) -> Double?
 }
 
-extension HelpPolicy { func prediction(unfamiliar: Bool) -> Double? { nil } }
+extension HelpPolicy { func prediction(unfamiliar: Bool, at date: Date) -> Double? { nil } }
 
 struct Aegis: HelpPolicy {
     var belief: SkillBelief
@@ -26,8 +26,8 @@ struct Aegis: HelpPolicy {
         policy = ScaffoldingPolicy(settings: settings)
     }
 
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?) {
-        let level = policy.nextLevel(for: belief, on: unfamiliar ? .unfamiliar : .practiced, stakes: stakes)
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?) {
+        let level = policy.nextLevel(for: belief.projected(to: date), on: unfamiliar ? .unfamiliar : .practiced, stakes: stakes)
         let streak = stretchesWait ? policy.track(unfamiliar ? .unfamiliar : .practiced).successesInARow : 0
         let p = ScaffoldingPolicy.plan(level: level, pace: pace, successesInARow: streak, stretchLimit: stretchLimit)
         return (level, waitsForPerson ? p.deliverAfter : (level == .independent ? nil : 0))
@@ -44,14 +44,14 @@ struct Aegis: HelpPolicy {
         if e == .success(.independent) { pace.record(seconds: seconds) }
     }
 
-    func prediction(unfamiliar: Bool) -> Double? { belief.predictedSuccess(unfamiliar ? .unfamiliar : .practiced) }
+    func prediction(unfamiliar: Bool, at date: Date) -> Double? { belief.projected(to: date).predictedSuccess(unfamiliar ? .unfamiliar : .practiced) }
 }
 
 /// Section 8 of the original report, as written.
 struct OriginalReport: HelpPolicy {
     var p = 0.2
 
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?) {
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?) {
         var level: AssistanceLevel = p < 0.30 ? .demonstration : p < 0.55 ? .highlight : p < 0.80 ? .spoken : .independent
         if stakes == .high, p <= 0.9 { level = max(level, .spoken) }
         return (level, level == .independent ? nil : 2 + 6 * p)
@@ -63,18 +63,18 @@ struct OriginalReport: HelpPolicy {
         p = post + (1 - post) * 0.15
     }
 
-    func prediction(unfamiliar: Bool) -> Double? { p * 0.9 + (1 - p) * 0.15 }
+    func prediction(unfamiliar: Bool, at date: Date) -> Double? { p * 0.9 + (1 - p) * 0.15 }
 }
 
 struct FixedHelp: HelpPolicy {
     var level: AssistanceLevel
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?) { (level, level == .independent ? nil : 0) }
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?) { (level, level == .independent ? nil : 0) }
     mutating func learn(_ e: Evidence, unfamiliar: Bool, seconds: Double, at: Date) {}
 }
 
 /// Help removed on a timetable, whatever the person does.
 struct TimetableFade: HelpPolicy {
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?) {
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?) {
         let l = AssistanceLevel(rawValue: max(0, 3 - run / 2))!
         return (l, l == .independent ? nil : 0)
     }
@@ -86,7 +86,7 @@ struct Staircase: HelpPolicy {
     var level = AssistanceLevel.demonstration
     var streak = 0
     var average = 0.3
-    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes) -> (AssistanceLevel, Double?) { (level, level == .independent ? nil : 0) }
+    mutating func plan(run: Int, unfamiliar: Bool, stakes: Stakes, at date: Date) -> (AssistanceLevel, Double?) { (level, level == .independent ? nil : 0) }
     mutating func learn(_ e: Evidence, unfamiliar: Bool, seconds: Double, at: Date) {
         switch e {
         case .success(let h):
@@ -97,7 +97,7 @@ struct Staircase: HelpPolicy {
         case .abandoned: break
         }
     }
-    func prediction(unfamiliar: Bool) -> Double? { average }
+    func prediction(unfamiliar: Bool, at date: Date) -> Double? { average }
 }
 
 /// Estimators compared on identical observations.
@@ -135,6 +135,11 @@ struct Arm: Sendable {
         },
         Arm(name: "– no memorized state") {
             var m = TracingModel(); m.prior = .init(new: 0.75, memorized: 0, understood: 0.25); m.surfaceShare = 0
+            return Aegis(model: m)
+        },
+        Arm(name: "– fixed seven-day half-life") {
+            var m = TracingModel()
+            m.halfLifeRange = m.initialHalfLife...m.initialHalfLife
             return Aegis(model: m)
         },
         Arm(name: "– no hysteresis or back-off") {

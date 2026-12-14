@@ -33,7 +33,7 @@ struct Outcome {
     var estimates: [(engine: Double?, bkt: Double, average: Double, truth: Double, alone: Bool?)] = []
 }
 
-func simulate(_ arm: Arm, _ family: Family, world: World, seed: UInt64) -> Outcome {
+func simulate(_ arm: Arm, _ family: Family, world: World, seed: UInt64, captureEstimates: Bool = false) -> Outcome {
     var out = Outcome()
     for skill in 0..<stepsPerTask {
         var r = SeededGenerator(seed: seed &* 1_000_003 &+ UInt64(skill))
@@ -50,7 +50,8 @@ func simulate(_ arm: Arm, _ family: Family, world: World, seed: UInt64) -> Outco
             if s.day > day { person.pass(days: s.day - day); day = s.day }
             person.nextAttempt(&luck)
             let unfamiliar = !seen.isEmpty && !seen.contains(s.layout)
-            let (level, wait) = policy.plan(run: run, unfamiliar: unfamiliar, stakes: stakes)
+            let now = start + day * 86_400 + Double(run) * 60
+            let (level, wait) = policy.plan(run: run, unfamiliar: unfamiliar, stakes: stakes, at: now)
             let seconds = exp(luck.normal(mean: log(medianTime), sd: 0.45))
             let delivered: AssistanceLevel = wait.map { seconds >= $0 } == true ? level : .independent
 
@@ -58,13 +59,18 @@ func simulate(_ arm: Arm, _ family: Family, world: World, seed: UInt64) -> Outco
             let p = alone + (max(0.98, alone) - alone) * lift[delivered.rawValue]
             let roll = luck.unit(), place = luck.unit()
             let right = roll < p
-            out.estimates.append((policy.prediction(unfamiliar: unfamiliar), classic.prediction(unfamiliar: unfamiliar)!, average.value, alone,
-                                  delivered == .independent ? right : nil))
+            if captureEstimates {
+                out.estimates.append((policy.prediction(unfamiliar: unfamiliar, at: now),
+                                      classic.prediction(unfamiliar: unfamiliar, at: now)!, average.value,
+                                      alone, delivered == .independent ? right : nil))
+            }
             let knewOld = person.ability(layout: 0) - person.ability(layout: newLayout) > 0.2
             let e: Evidence = right ? .success(delivered) : .error(delivered, atRememberedPlace: unfamiliar && place < (knewOld ? 0.7 : 0.33))
-            policy.learn(e, unfamiliar: unfamiliar, seconds: seconds, at: start + day * 86_400 + Double(run) * 60)
-            classic.learn(e, unfamiliar: unfamiliar, seconds: seconds, at: start)
-            average.learn(e)
+            policy.learn(e, unfamiliar: unfamiliar, seconds: seconds, at: now)
+            if captureEstimates {
+                classic.learn(e, unfamiliar: unfamiliar, seconds: seconds, at: now)
+                average.learn(e)
+            }
             person.practice(layout: s.layout, gain: world.gain(help: delivered, correct: right))
             seen.insert(s.layout)
 
@@ -103,7 +109,7 @@ struct ArmResult: Codable {
     var helpedWhenAble: Double
     /// Share of attempts by someone stuck (true ability < 0.5) that got no help.
     var aloneWhenStuck: Double
-    /// Errors per step for the one learner in ten who struggles most.
+    /// Empirical 90th percentile of errors per step across simulated learners.
     var errorsWorstTenth: Double
     /// Paired difference in new-layout success after a week: AEGIS minus this arm.
     var aegisAdvantageWeek: Stat
@@ -117,7 +123,8 @@ func ratio(_ o: [Outcome], _ a: KeyPath<Outcome, Double>, _ b: KeyPath<Outcome, 
 /// Seeds below this were used to calibrate the policy. Reported results use later ones.
 let reportingSeed: UInt64 = 1_000_000
 
-func evaluate(_ arms: [Arm], families: [Family], world: World = World(), n: Int = learnersPerFamily, from first: UInt64 = reportingSeed) -> [ArmResult] {
+func evaluate(_ arms: [Arm], families: [Family], world: World = World(), n: Int = learnersPerFamily,
+              from first: UInt64 = reportingSeed, reference: Int = 0) -> [ArmResult] {
     families.flatMap { family -> [ArmResult] in
         let all = arms.map { arm in (0..<n).map { simulate(arm, family, world: world, seed: first + UInt64($0)) } }
         return zip(arms, all).map { arm, o in
@@ -126,7 +133,7 @@ func evaluate(_ arms: [Arm], families: [Family], world: World = World(), n: Int 
                       helpPerStep: stat(o.map(\.helpPerStep)), errorsPerStep: stat(o.map(\.errorsPerStep)), aloneAtEnd: stat(o.map(\.aloneAtEnd)),
                       reversals: stat(o.map(\.reversals)),
                       helpedWhenAble: ratio(o, \.ableHelped, \.able), aloneWhenStuck: ratio(o, \.stuckAlone, \.stuck),
-                      errorsWorstTenth: o.map(\.errorsPerStep).sorted()[o.count * 9 / 10], aegisAdvantageWeek: stat(zip(all[0], o).map { $0.newWeek - $1.newWeek }))
+                      errorsWorstTenth: o.map(\.errorsPerStep).sorted()[o.count * 9 / 10], aegisAdvantageWeek: stat(zip(all[reference], o).map { $0.newWeek - $1.newWeek }))
         }
     }
 }
@@ -151,7 +158,9 @@ func auc(_ scored: [(Double, Bool)]) -> Double {
 
 func estimation() -> [EstimatorResult] {
     Family.allCases.flatMap { family -> [EstimatorResult] in
-        let e = (0..<learnersPerFamily).flatMap { simulate(Arm.main[0], family, world: World(), seed: reportingSeed + UInt64($0)).estimates }
+        let e = (0..<learnersPerFamily).flatMap {
+            simulate(Arm.main[0], family, world: World(), seed: reportingSeed + UInt64($0), captureEstimates: true).estimates
+        }
         func score(_ name: String, _ f: (Int) -> Double) -> EstimatorResult {
             let rmse = (e.indices.reduce(0) { $0 + pow(f($1) - e[$1].truth, 2) } / Double(e.count)).squareRoot()
             let bias = e.indices.reduce(0) { $0 + f($1) - e[$1].truth } / Double(e.count)
@@ -269,11 +278,19 @@ func performance() -> Performance {
     var resident: Double?
     if let s = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8), let line = s.split(separator: "\n").first(where: { $0.hasPrefix("VmHWM") }),
        let kb = Double(line.split(whereSeparator: { !$0.isNumber }).first ?? "") { resident = kb / 1024 }
-    #if os(Linux)
-    let platform = "Linux x86_64 under WSL 2, release build"
+    #if arch(x86_64)
+    let architecture = "x86_64"
+    #elseif arch(arm64)
+    let architecture = "arm64"
     #else
-    let platform = "Apple platform, release build"
+    let architecture = "other architecture"
     #endif
+    #if DEBUG
+    let configuration = "debug"
+    #else
+    let configuration = "release"
+    #endif
+    let platform = "\(ProcessInfo.processInfo.operatingSystemVersionString), \(architecture), \(configuration) build"
     return Performance(platform: platform, observeMicroseconds: observe, fullTaskMicroseconds: task, cueMicroseconds: cue,
                        learnerBytes: (try? JSONEncoder().encode(l).count) ?? 0, residentMegabytes: resident)
 }
@@ -350,7 +367,7 @@ let report = Report(
     main: evaluate(Arm.main, families: Family.allCases),
     ablations: evaluate(Arm.ablations, families: Family.allCases),
     sensitivity: sensitivity,
-    thresholds: evaluate(shifted, families: [.activation, .logistic], n: 500),
+    thresholds: evaluate(shifted, families: [.activation, .logistic], n: 500, reference: 2),
     estimation: estimation(), touch: touch(), detection: detection(),
     cues: CommandLine.arguments.count > 2 ? cues(CommandLine.arguments[2]) : nil,
     performance: performance(),
