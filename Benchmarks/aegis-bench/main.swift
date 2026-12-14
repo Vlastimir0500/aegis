@@ -304,6 +304,14 @@ if CommandLine.arguments.dropFirst().first == "calibrate" {
     exit(0)
 }
 
+/// Design check for the practice planner, on the two design families and seeds
+/// from 0. Rule fixed beforehand: it ships only if it beats rotation after a
+/// month, beyond the 95% interval, in both families and both schedules.
+if CommandLine.arguments.dropFirst().first == "planner" {
+    printPlanning(planning(families: [.activation, .logistic], n: 400, from: 0))
+    exit(0)
+}
+
 // MARK: Run
 
 struct SensitivityRow: Codable { var watching, errorLearning: Double; var family, arm: String; var newWeek, aegisAdvantageWeek, helpPerStep, errorsPerStep: Stat }
@@ -317,6 +325,7 @@ struct Report: Codable {
     var detection: [DetectionResult]
     var cues: CueResult?
     var performance: Performance
+    var planning: [PlanningResult]
 }
 
 var sensitivity: [SensitivityRow] = []
@@ -344,7 +353,8 @@ let report = Report(
     thresholds: evaluate(shifted, families: [.activation, .logistic], n: 500),
     estimation: estimation(), touch: touch(), detection: detection(),
     cues: CommandLine.arguments.count > 2 ? cues(CommandLine.arguments[2]) : nil,
-    performance: performance())
+    performance: performance(),
+    planning: planning(families: Family.allCases, n: learnersPerFamily, from: reportingSeed))
 
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -363,3 +373,4 @@ print("\nTOUCH"); for x in report.touch { print(x.sd, x.bias, x.heavyTails, f(x.
 print("\nDETECTION"); for x in report.detection { print(x.items, x.trueSensitivity, f(x.meanEstimate), f(x.sdEstimate)) }
 if let c = report.cues { print("\nCUES", c) }
 print("\nPERFORMANCE", report.performance)
+printPlanning(report.planning)

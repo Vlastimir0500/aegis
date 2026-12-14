@@ -39,7 +39,8 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     ForEach(ScenarioID.allCases, id: \.self) { s in
                         if s != ScenarioID.allCases.first { Divider().padding(.leading, 64) }
-                        row(s.title, s.symbol, .rehearsal(s), id: s.rawValue)
+                        row(s.title, s.symbol, .rehearsal(s), id: s.rawValue,
+                            note: !app.learner.records.isEmpty && s == app.learner.suggestion ? "A good one for today" : nil)
                     }
                 }
                 .background(Color.card, in: .rect(cornerRadius: 22))
@@ -82,7 +83,7 @@ struct HomeView: View {
         }
     }
 
-    private func row(_ title: String, _ symbol: String, _ d: Destination, id: String) -> some View {
+    private func row(_ title: String, _ symbol: String, _ d: Destination, id: String, note: String? = nil) -> some View {
         Button { path.append(d) } label: {
             HStack(spacing: 16) {
                 Image(systemName: symbol)
@@ -90,7 +91,11 @@ struct HomeView: View {
                     .foregroundStyle(Color.aegis)
                     .frame(width: 32)
                     .accessibilityHidden(true)
-                Text(title).font(.title3).multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title3)
+                    if let note { Text(note).font(.body).foregroundStyle(Color.quietInk) }
+                }
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward").font(.body).foregroundStyle(Color.quietInk).accessibilityHidden(true)
             }

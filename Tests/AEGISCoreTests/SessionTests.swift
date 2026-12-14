@@ -137,6 +137,55 @@ private func complete(_ id: ScenarioID, _ v: Variation, _ l: inout Learner, wait
         #expect(memorizedAfterTapping(slot: oldSlot) > memorizedAfterTapping(slot: other))
     }
 
+    @Test func explanationsMatchWhatTheEngineDid() {
+        var l = Learner(), steppedBack = 0
+        for run in 0..<12 {
+            let before = l
+            let s = complete(.videoCall, .first, &l, date: t0 + Double(run) * 3_600)
+            // Where each skill stood: before this session, or, for a brand-new
+            // skill, the first level planned in it.
+            for skill in Set(s.rehearsal.steps.map(\.skill)) {
+                let first = s.rehearsal.steps.firstIndex { $0.skill == skill }!
+                let start = before.policies[skill]?.practiced.level ?? s.plannedLevels[first]
+                let end = l.policies[skill]!.practiced.level!
+                let told = s.helpChanges.filter { $0.skill == skill }
+                // Every net change is explained once, and nothing else is.
+                #expect(told == (start == end ? [] : [HelpChange(skill: skill, from: start, to: end)]))
+                steppedBack += told.contains(where: \.isSteppingBack) ? 1 : 0
+            }
+        }
+        #expect(steppedBack > 0)
+    }
+
+    @Test func returningHelpIsExplainedAsStayingCloser() {
+        var l = Learner()
+        for _ in 0..<10 { complete(.sendMoney, .first, &l) }
+        var changes: [HelpChange] = []
+        for _ in 0..<4 {
+            var s = RehearsalSession(.sendMoney, variation: .first, learner: l, now: 0, date: t0), t = 0.0
+            while !s.isFinished {
+                t += 1
+                if s.step.skill == .choosePerson { _ = s.choose(s.step.controls.first { !$0.isGoal }!.id, t) }
+                enterAmount(&s, t)
+                _ = s.choose(s.step.goalControl!.id, t)
+            }
+            l = s.learner
+            changes += s.helpChanges.filter { $0.skill == .choosePerson }
+        }
+        #expect(changes.contains { !$0.isSteppingBack && $0.reason.contains("closer") })
+    }
+
+    @Test func suggestionRotatesAndIgnoresStoppedRehearsals() {
+        var l = Learner()
+        for (i, expected) in (ScenarioID.allCases + ScenarioID.allCases).enumerated() {
+            #expect(l.suggestion == expected)
+            var stopped = RehearsalSession(expected, variation: .first, learner: l, now: 0, date: t0 + Double(i) * 3_600)
+            stopped.stop()
+            #expect(stopped.learner.suggestion == expected)
+            complete(expected, .first, &l, date: t0 + Double(i) * 3_600)
+        }
+    }
+
     @Test func skillsCarryAcrossScenarios() {
         var l = Learner()
         for _ in 0..<5 { complete(.sendMoney, .first, &l) }

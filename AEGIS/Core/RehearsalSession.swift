@@ -51,6 +51,36 @@ public struct Learner: Equatable, Codable, Sendable {
     }
 }
 
+extension Learner {
+    /// The rehearsal left longest, starting with any never tried. In simulation
+    /// this did as well as a planner built on the skill model, and better than
+    /// practicing the weakest skill first (docs/BENCHMARKS.md).
+    public var suggestion: ScenarioID {
+        ScenarioID.allCases.enumerated().min { a, b in
+            let x = lastFinished(a.element), y = lastFinished(b.element)
+            return x == y ? a.offset < b.offset : x < y
+        }?.element ?? .sendMoney
+    }
+
+    private func lastFinished(_ s: ScenarioID) -> Date {
+        records.last { $0.scenario == s && $0.outcome != .stopped }?.date ?? .distantPast
+    }
+}
+
+/// A decision the engine made about help, kept so that it can be explained.
+public struct HelpChange: Equatable, Sendable {
+    public let skill: SkillID
+    public let from, to: AssistanceLevel
+    public var isSteppingBack: Bool { to < from }
+
+    /// Why, in plain words. Help steps back only when even a cautious estimate
+    /// is high enough, and returns after repeated slips or a low estimate.
+    public var reason: String {
+        if !isSteppingBack { return "This was tricky before, so I stayed closer." }
+        return to == .independent ? "You have shown you can do this, so I left it to you." : "You have been doing this well, so I gave you more room."
+    }
+}
+
 /// One run through one rehearsal, as a pure state machine. It holds no clock,
 /// speaks no words, and draws nothing: the interface passes in taps and time.
 public struct RehearsalSession: Sendable {
@@ -74,6 +104,9 @@ public struct RehearsalSession: Sendable {
     public private(set) var outcome: TaskOutcome?
     /// Planned level at each step reached, for showing how help changed.
     public private(set) var plannedLevels: [AssistanceLevel] = []
+    /// What changed for each skill since this session began or, for a skill
+    /// that is new, since its first step.
+    public private(set) var helpChanges: [HelpChange] = []
     /// False when this scenario has been practiced, but never in this layout.
     public let isPracticedLayout: Bool
 
@@ -118,17 +151,27 @@ public struct RehearsalSession: Sendable {
     public var step: Step { rehearsal.steps[stepIndex] }
     public var isFinished: Bool { outcome != nil }
 
+    /// A skill may be used twice in one rehearsal. Only the overall change counts.
+    private mutating func noteChange(of skill: SkillID, from: AssistanceLevel, to: AssistanceLevel) {
+        let first = helpChanges.firstIndex { $0.skill == skill }
+        let start = first.map { helpChanges[$0].from } ?? from
+        if let first { helpChanges.remove(at: first) }
+        if start != to { helpChanges.append(.init(skill: skill, from: start, to: to)) }
+    }
+
     private mutating func beginStep(_ now: TimeInterval) {
         let s = step
         familiarity = learner.familiarity(of: s.skill, scenario: rehearsal.scenario, variation: rehearsal.variation)
         var belief = learner.belief(s.skill)
         belief.decay(to: date)
         learner.beliefs[s.skill] = belief
+        let before = learner.policies[s.skill]?.track(familiarity).level
         let level = learner.policies[s.skill, default: ScaffoldingPolicy()].nextLevel(for: belief, on: familiarity, stakes: s.stakes)
         plan = ScaffoldingPolicy.plan(level: level, pace: learner.pace, paceMultiplier: paceMultiplier,
                                       successesInARow: learner.policies[s.skill]?.track(familiarity).successesInARow ?? 0,
                                       opening: opening)
         plannedLevels.append(level)
+        if let before { noteChange(of: s.skill, from: before, to: level) }
         delivered = .independent
         isOfferingHint = false
         entry = ""

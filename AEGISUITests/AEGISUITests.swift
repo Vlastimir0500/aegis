@@ -110,6 +110,25 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(text("headline"), "You did every step on your own.")
     }
 
+    /// Practice is kept after leaving with the back button, and the next visit
+    /// explains what changed.
+    func testLeavingKeepsPracticeAndChangesAreExplained() {
+        launch()
+        tap("videoCall"); tap("begin"); tap("video"); tap("rosa")
+        goBack()
+        tap("progress")
+        XCTAssertTrue(app.staticTexts["What you can do"].waitForExistence(timeout: 5), "practice was lost")
+        goBack()
+        for _ in 0..<3 {
+            tap("videoCall"); tap("begin")
+            for id in ["video", "rosa", "mic", "camera", "end"] { tap(id) }
+            _ = text("headline")
+            if app.descendants(matching: .any)["changes"].firstMatch.exists { photo("27-explained-changes"); return }
+            tap("done")
+        }
+        XCTFail("help never changed, so nothing was explained")
+    }
+
     func testStoppingIsAlwaysPossible() {
         launch()
         tap("sendMoney"); tap("begin"); tap("leave")
@@ -258,14 +277,25 @@ final class AEGISUITests: XCTestCase {
         tap("settings"); try audit("settings")
     }
 
-    /// The first screen of every other rehearsal, with its demonstration.
+    /// Every step of every other rehearsal, with its demonstration. Each line
+    /// lists the right controls in order; "/" separates taps within one step.
     func testAuditOtherRehearsals() throws {
         continueAfterFailure = true
         launch()
-        for scenario in ["deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"] {
-            tap(scenario); tap("begin"); waitForHelp()
-            try audit(scenario)
-            goBack()
+        for (scenario, steps) in [
+            ("deliveryMessage", ["part1", "own", "parcel", "gloves", "none"]),
+            ("videoCall", ["video", "rosa", "mic", "camera", "end"]),
+            ("payBill", ["bills", "water", "key4/key8/next", "right", "pay"]),
+            ("unfamiliarScreen", ["asks", "later", "settings"]),
+        ] {
+            tap(scenario); tap("begin")
+            for (i, step) in steps.enumerated() {
+                waitForHelp()
+                try audit("\(scenario)-\(i + 1)")
+                for id in step.split(separator: "/") { tap(String(id)) }
+            }
+            XCTAssertEqual(text("headline"), "You finished. Next time, help will wait a little longer.")
+            tap("done")
         }
     }
 

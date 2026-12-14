@@ -184,7 +184,14 @@ struct RehearsalFlow: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onDisappear { voice.stop() }
+        .onDisappear {
+            voice.stop()
+            // Leaving with the back button keeps what was already practiced.
+            if let model, result == nil, !model.session.records.isEmpty {
+                model.stop()
+                app.keep(model.session.learner)
+            }
+        }
     }
 
     private var next: Variation { app.learner.nextVariation(for: scenario, at: .now, seed: UInt64(app.learner.records.count)) }
@@ -243,6 +250,18 @@ struct SummaryView: View {
                             Text(step.skill.ability).font(.body)
                             Spacer(minLength: 12)
                             Text(session.records[i].help.shortName).font(.body.weight(.medium)).foregroundStyle(Color.quietInk)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            if !session.helpChanges.isEmpty {
+                Card {
+                    Text("What I changed, and why").font(.headline).accessibilityIdentifier("changes")
+                    ForEach(session.helpChanges, id: \.skill) { change in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(change.skill.ability).font(.body.weight(.medium))
+                            Text(change.reason).font(.body).foregroundStyle(Color.quietInk)
                         }
                         .accessibilityElement(children: .combine)
                     }
