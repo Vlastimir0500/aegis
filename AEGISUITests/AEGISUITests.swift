@@ -134,19 +134,92 @@ final class AEGISUITests: XCTestCase {
 
     #if os(iOS)
     /// Apple's automated audit of everything it can check: contrast, hit
-    /// regions, clipped text, Dynamic Type, labels, and traits. Every issue on
-    /// every screen fails the test. Nothing is filtered.
+    /// regions, clipped text, Dynamic Type, labels, and traits. It runs where
+    /// the screen opens and again after every half screen of scrolling, to the
+    /// end of every scrolling area.
+    ///
+    /// Half of a word cut off by an edge cannot be judged. A finding on an
+    /// element that is partly or fully scrolled out of view therefore counts
+    /// only against a stop where the whole element was in view and audited.
+    /// If there was no such stop, or the audit cannot name the element, the
+    /// finding fails the test. Nothing else is excused.
     private func audit(_ screen: String) throws {
         // Judge the screen at rest, not halfway through a transition.
         Thread.sleep(forTimeInterval: 1.5)
+        var seenWhole: Set<String> = []
+        var deferred: [String: String] = [:]
+        try audit(screen, stop: 0, in: nil, seenWhole: &seenWhole, deferred: &deferred)
+        for index in 0..<app.scrollViews.count {
+            let area = app.scrollViews.element(boundBy: index)
+            var stops = 0
+            while stops < 20, try scroll(area, down: true) {
+                stops += 1
+                try audit(screen, stop: stops, in: area, seenWhole: &seenWhole, deferred: &deferred)
+            }
+            XCTAssertLessThan(stops, 20, "never reached the end of \(screen)")
+            for _ in 0..<stops { _ = try scroll(area, down: false) }
+            print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
+        }
+        for (element, finding) in deferred where !seenWhole.contains(element) {
+            XCTFail("[\(screen)] \(finding), and it was never fully in view")
+        }
+    }
+
+    private func audit(_ screen: String, stop: Int, in area: XCUIElement?, seenWhole: inout Set<String>, deferred: inout [String: String]) throws {
+        // Everything inside a scrolling area, and whether all of it is in view.
+        var whole: Set<String> = [], cut: Set<String> = []
+        for index in 0..<app.scrollViews.count {
+            let scrollView = app.scrollViews.element(boundBy: index)
+            let view = visiblePart(of: scrollView)
+            for e in try descendants(of: scrollView.snapshot()) where !e.label.isEmpty {
+                if view.insetBy(dx: -1, dy: -1).contains(e.frame) { whole.insert(key(e.elementType, e.label)) } else { cut.insert(place(e.label, e.frame)) }
+            }
+        }
         var found = 0
+        var postponed: [String: String] = [:]
         try app.performAccessibilityAudit { issue in
+            let text = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
+            let finding = "\(issue.compactDescription) | \(issue.detailedDescription) | \(text)".replacingOccurrences(of: "\n", with: " ")
+            if let e = issue.element, cut.contains(self.place(e.label, e.frame)) {
+                postponed[self.key(e.elementType, e.label)] = finding
+                print("AUDIT-CUT-OFF [\(screen) stop \(stop)] \(finding)")
+                return true
+            }
             found += 1
-            let element = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
-            print("AUDIT [\(screen)] \(issue.compactDescription) | \(issue.detailedDescription) | \(element)".replacingOccurrences(of: "\n", with: " "))
+            print("AUDIT [\(screen) stop \(stop)] \(finding)")
             return false
         }
-        if found > 0 { photo("audit-\(screen)") }
+        seenWhole.formUnion(whole)
+        deferred.merge(postponed) { old, _ in old }
+        if found > 0 { photo("audit-\(screen)-\(stop)") }
+    }
+
+    private func key(_ type: XCUIElement.ElementType, _ label: String) -> String { "\(type.rawValue)|\(label)" }
+    private func place(_ label: String, _ f: CGRect) -> String { "\(label)|\(Int(f.minX.rounded()))|\(Int(f.minY.rounded()))" }
+
+    private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
+        e.children.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func visiblePart(of area: XCUIElement) -> CGRect {
+        let bar = app.navigationBars.firstMatch
+        let top = max(area.frame.minY, bar.exists ? bar.frame.maxY : 0)
+        let bottom = min(area.frame.maxY, app.frame.maxY)
+        return CGRect(x: area.frame.minX, y: top, width: area.frame.width, height: max(0, bottom - top))
+    }
+
+    /// Drags by half the visible height without a fling. Returns whether anything moved.
+    private func scroll(_ area: XCUIElement, down: Bool) throws -> Bool {
+        let view = visiblePart(of: area)
+        guard view.height > 80 else { return false }
+        func layout() throws -> [String] { try descendants(of: area.snapshot()).filter { !$0.label.isEmpty && !$0.label.contains("scroll bar") }.map { place($0.label, $0.frame) } }
+        let before = try layout()
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let low = origin.withOffset(CGVector(dx: view.midX - app.frame.minX, dy: view.minY + view.height * 0.8 - app.frame.minY))
+        let high = origin.withOffset(CGVector(dx: view.midX - app.frame.minX, dy: view.minY + view.height * 0.3 - app.frame.minY))
+        (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low, withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 0.8)
+        return try layout() != before
     }
 
     func testAuditRehearsal() throws {
@@ -170,13 +243,25 @@ final class AEGISUITests: XCTestCase {
         tap("story"); try audit("story-message")
         tap("storyLook"); try audit("story-cues")
         tap("tryFirst"); tap("own"); tap("parcel"); tap("none"); try audit("story-between")
-        goBack()
+        tap("skip"); try audit("story-finale")
+        tap("finishStory")
         tap("checkMessage"); try audit("message-check")
         goBack()
         tap("drill"); try audit("drill")
         tap("drillCheck"); try audit("drill-feedback")
         goBack()
         tap("settings"); try audit("settings")
+    }
+
+    /// The first screen of every other rehearsal, with its demonstration.
+    func testAuditOtherRehearsals() throws {
+        continueAfterFailure = true
+        launch()
+        for scenario in ["deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"] {
+            tap(scenario); tap("begin"); waitForHelp()
+            try audit(scenario)
+            goBack()
+        }
     }
 
     func testLargestTextStillWorks() {

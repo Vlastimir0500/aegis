@@ -17,7 +17,7 @@ gate() { # name, log, command...
   shift 2
   "$@" > "$log" 2>&1
   local code=$?
-  grep -aE "error:|warning: |^AUDIT|Test Case .*(passed|failed)|Executed|Test run with|\*\* " "$log" | sort -u | cut -c1-500
+  grep -aE "error:|warning: |^AUDIT|Test Case .*(passed|failed)|Executed|Test run with|\*\* " "$log" | sort -u | cut -c1-600
   if [ $code = 0 ]; then
     echo "PASS $name" | tee -a out/gates.txt
   else

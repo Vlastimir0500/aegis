@@ -45,7 +45,7 @@ struct StoryView: View {
     }
 
     private var skipButton: some View {
-        Button("Skip to the end", action: skip).buttonStyle(QuietButtonStyle())
+        Button("Skip to the end", action: skip).buttonStyle(QuietButtonStyle()).accessibilityIdentifier("skip")
     }
 
     private var message: some View {

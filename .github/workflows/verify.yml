@@ -23,7 +23,7 @@ concurrency:
 jobs:
   apple:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Verify
