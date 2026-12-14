@@ -78,11 +78,26 @@ struct Page<Content: View>: View {
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
-        // Ends the page at the bars instead of running underneath them, where
-        // the system would show words blurred and faded.
-        .padding(.vertical, 1)
+        .solidEdges()
         .background(Color.paper.ignoresSafeArea())
         .foregroundStyle(Color.ink)
+    }
+}
+
+extension View {
+    /// Keeps words readable where a scrolling page meets the bars. The system
+    /// default shows them blurred or faded.
+    @ViewBuilder func solidEdges() -> some View {
+        #if os(iOS)
+        let solid = toolbarBackground(Color.paper, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        #else
+        let solid = self
+        #endif
+        if #available(iOS 26, macOS 26, *) {
+            solid.scrollEdgeEffectStyle(.hard, for: .all)
+        } else {
+            solid
+        }
     }
 }
 

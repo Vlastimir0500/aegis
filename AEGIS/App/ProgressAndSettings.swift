@@ -74,7 +74,6 @@ struct IndexCard: View {
 
 struct IndependenceView: View {
     @Environment(AppModel.self) private var app
-    @State private var explains = false
 
     var body: some View {
         Page {
@@ -94,18 +93,9 @@ struct IndependenceView: View {
                     }
                 }
             }
-            Button(explains ? "Hide how this is worked out" : "How this is worked out") { explains.toggle() }
+            NavigationLink("How this is worked out", value: Destination.explanation)
                 .buttonStyle(QuietButtonStyle())
                 .accessibilityIdentifier("explain")
-            if explains {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Each finished step earns full credit when done alone, and less when a hint, a highlight, or a demonstration came first. Steps that move money or share a code count double.")
-                    Text("A task that ends with the wrong result earns nothing. One stopped part-way can earn at most half.")
-                    Text("Screens you know make up 45 percent, screens you had never seen 35 percent, and coming back after a day 20 percent. So nobody can reach 100 percent on the first day.")
-                    Text("Time is never part of it. This describes practice inside AEGIS. It is not a test of ability or health.")
-                }
-                .font(.body)
-            }
         }
         .navigationTitle("Independence")
         #if os(iOS)
@@ -122,6 +112,23 @@ struct IndependenceView: View {
         case .highlight: "With a highlight nearby"
         case .demonstration: "Just beginning"
         }
+    }
+}
+
+struct ExplanationView: View {
+    var body: some View {
+        Page {
+            Text("How this is worked out").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text("Each finished step earns full credit when done alone, and less when a hint, a highlight, or a demonstration came first. Steps that move money or share a code count double.")
+            Text("A task that ends with the wrong result earns nothing. One stopped part-way can earn at most half.")
+            Text("Screens you know make up 45 percent, screens you had never seen 35 percent, and coming back after a day 20 percent. So nobody can reach 100 percent on the first day.")
+            Text("Time is never part of it. This describes practice inside AEGIS. It is not a test of ability or health.")
+        }
+        .font(.title3)
+        .navigationTitle("Independence")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 

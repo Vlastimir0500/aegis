@@ -47,7 +47,7 @@ struct RehearsalView: View {
                         guide
                         phoneScroll(withLeave: true)
                     }
-                    .padding(16)
+                    .padding([.horizontal, .top], 16)
                 }
             }
         }
@@ -86,6 +86,7 @@ struct RehearsalView: View {
                 .padding(4)
             }
                 .scrollBounceBehavior(.basedOnSize)
+                .solidEdges()
                 .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
         }
     }

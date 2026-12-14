@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Destination: Hashable {
-    case story, rehearsal(ScenarioID), checkMessage, drill, progress, settings
+    case story, rehearsal(ScenarioID), checkMessage, drill, progress, explanation, settings
 }
 
 struct HomeView: View {
@@ -68,6 +68,7 @@ struct HomeView: View {
                 case .checkMessage: MessageCheckView { path = [.rehearsal($0)] }
                 case .drill: DrillView()
                 case .progress: IndependenceView()
+                case .explanation: ExplanationView()
                 case .settings: SettingsView()
                 }
             }
