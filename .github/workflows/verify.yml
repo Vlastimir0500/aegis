@@ -10,14 +10,19 @@ on:
       tests:
         description: UI tests to run, separated by spaces. Empty runs all
         default: ''
+      runner:
+        description: xcode-27 counts. macos-26 is only for early feedback when no Xcode 27 machine is free
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
 permissions:
   contents: read
 concurrency:
-  group: verify
+  group: verify-${{ inputs.runner }}
   cancel-in-progress: true
 jobs:
   apple:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
