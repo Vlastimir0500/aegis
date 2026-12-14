@@ -66,14 +66,14 @@ struct RehearsalView: View {
     }
 
     private var phone: some View {
-        PracticePhone(model: model)
+        PracticePhone(model: model).part("phone")
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.session.stepIndex)
     }
 
     private var leaveButton: some View {
         Button(leaveTitle) { leave(model) }
             .buttonStyle(QuietButtonStyle())
-            .accessibilityIdentifier("leave")
+            .accessibilityIdentifier("leave").part("leave")
     }
 
     private func phoneScroll(withLeave: Bool) -> some View {
@@ -106,18 +106,18 @@ struct RehearsalView: View {
                         .foregroundStyle(Color.quietInk)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(model.session.plan.level.promise)
+                .accessibilityLabel(model.session.plan.level.promise).part("status")
                 Spacer()
                 Text("\(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(Color.quietInk)
-                    .accessibilityLabel("Step \(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)")
+                    .accessibilityLabel("Step \(model.session.stepIndex + 1) of \(model.session.rehearsal.steps.count)").part("count")
             }
             Text(model.step.goal)
                 .font(.title3.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityFocused($goalIsFocused)
-                .accessibilityIdentifier("goal")
+                .accessibilityIdentifier("goal").part("goal")
             if let note = model.note {
                 Label(note, systemImage: "arrow.uturn.backward")
                     .font(.body)
@@ -127,7 +127,7 @@ struct RehearsalView: View {
                 Label(model.step.hint, systemImage: "quote.bubble")
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("hint")
+                    .accessibilityIdentifier("hint").part("hint")
             } else if model.session.isOfferingHint {
                 Text("Take all the time you like. A hint is here if you want one.")
                     .font(.body)
@@ -138,7 +138,7 @@ struct RehearsalView: View {
                 Button("Help me", action: model.askForHelp).accessibilityIdentifier("help")
                 Button("Say it again", action: model.repeatGoal).accessibilityIdentifier("repeat")
             }
-            .buttonStyle(QuietButtonStyle())
+            .buttonStyle(QuietButtonStyle()).part("buttons")
         }
         .padding(16)
         .background(Color.card, in: .rect(cornerRadius: 22))

@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension View {
+    @ViewBuilder func part(_ n: String) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("--without-\(n)") { EmptyView() } else { self }
+    }
+}
+func without(_ n: String) -> Bool { ProcessInfo.processInfo.arguments.contains("--without-\(n)") }
+
 extension Color {
     /// Colors live in the asset catalog, each with light, dark, and
     /// high-contrast values. `tools/contrast.py` checks every pairing.

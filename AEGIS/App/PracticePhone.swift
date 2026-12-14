@@ -28,9 +28,9 @@ struct PracticePhone: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .padding(.horizontal, 12)
                 .background(tint)
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityAddTraits(.isHeader).part("brand")
             VStack(alignment: .leading, spacing: 16) {
-                screen
+                screen.part("screen")
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -42,7 +42,7 @@ struct PracticePhone: View {
         .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(Color.line, lineWidth: 1.5) }
         .overlayPreferenceValue(TargetFrames.self) { frames in
             GeometryReader { space in
-                if let id = model.helpTarget, let anchor = frames[id] {
+                if !without("pointer"), let id = model.helpTarget, let anchor = frames[id] {
                     HelpPointer(frame: space[anchor], demonstrates: model.isDemonstrating)
                         .id("\(session.stepIndex)-\(id)-\(model.isDemonstrating)")
                 }

@@ -149,6 +149,19 @@ final class AEGISUITests: XCTestCase {
         if found > 0 { photo("audit-\(screen)") }
     }
 
+    func testBisect() throws {
+        continueAfterFailure = true
+        for part in ["nothing", "status", "count", "goal", "hint", "buttons", "leave", "phone", "brand", "screen", "pointer"] {
+            app.launchArguments = ["--ui-testing", "--without-\(part)"]
+            app.launch()
+            tap("sendMoney"); tap("begin"); Thread.sleep(forTimeInterval: 2)
+            if part == "nothing" { print("TREE " + app.debugDescription.replacingOccurrences(of: "\n", with: "\nTREE ")) }
+            var found: [String] = []
+            try app.performAccessibilityAudit(for: [.hitRegion, .textClipped]) { found.append($0.compactDescription); return true }
+            print("AUDIT BISECT without \(part): \(found)")
+        }
+    }
+
     func testAuditRehearsal() throws {
         continueAfterFailure = true
         launch()
