@@ -1,4 +1,5 @@
 name: Verify
+run-name: Verify on ${{ inputs.runner }}
 # Started by hand, because Mac minutes are expensive. While fixing something,
 # limit the run to the platforms and tests concerned. Finish with a full run.
 on:
@@ -11,9 +12,9 @@ on:
         description: UI tests to run, separated by spaces. Empty runs all
         default: ''
       runner:
-        description: xcode-27 counts. macos-26 is only for early feedback when no Xcode 27 machine is free
+        description: Only xcode-27 counts. The others have Xcode 26.6 and give early feedback when no Xcode 27 machine is free
         type: choice
-        options: [xcode-27, macos-26]
+        options: [xcode-27, macos-26-intel, macos-26]
         default: xcode-27
 permissions:
   contents: read

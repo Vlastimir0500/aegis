@@ -1,5 +1,6 @@
 #!/bin/bash
-# Runs the verification gates on a Mac with Xcode 27.
+# Runs the verification gates on a Mac. Only a run with Xcode 27 counts as
+# verification; out/versions.txt records what was used.
 #   tools/verify.sh "engine mac iphone ipad" ["testA testB"]
 # The second argument limits UI tests while fixing something. A full run has none.
 # Evidence goes to out/. Large raw results go to build/ and are not uploaded.
@@ -40,8 +41,8 @@ if [[ $platforms == *mac* ]]; then
   python3 tools/export_photos.py mac
 fi
 if [[ $platforms == *iphone* || $platforms == *ipad* ]]; then
-  # One build serves both simulators.
-  gate "iOS build" build-ios.log xcodebuild "${project[@]}" -destination "generic/platform=iOS Simulator" \
+  # One build serves both simulators, for this Mac's processor only.
+  gate "iOS build" build-ios.log xcodebuild "${project[@]}" -destination "id=$(pick '^ +iPhone 17 \(')" \
     CODE_SIGNING_ALLOWED=NO build-for-testing
   for d in iphone ipad; do
     [[ $platforms == *$d* ]] || continue
