@@ -1,9 +1,15 @@
 name: Verify
+# Started by hand, because Mac minutes are expensive. While fixing something,
+# limit the run to the platforms and tests concerned. Finish with a full run.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**.md']
+    inputs:
+      platforms:
+        description: Any of engine, mac, iphone, ipad
+        default: engine mac iphone ipad
+      tests:
+        description: UI tests to run, separated by spaces. Empty runs all
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -12,36 +18,14 @@ concurrency:
 jobs:
   apple:
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Versions
-        run: |
-          mkdir -p out
-          (sw_vers; xcodebuild -version; swift --version; xcrun simctl list devices available | grep -E "iOS|iPhone|iPad") | tee out/versions.txt
-      - name: Engine tests on macOS
-        run: set -o pipefail; swift test 2>&1 | tee out/engine-tests.log | tail -5
-      - name: Build for Mac
-        run: set -o pipefail; xcodebuild -project AEGIS.xcodeproj -scheme AEGIS -destination 'platform=macOS' CODE_SIGN_IDENTITY=- build 2>&1 | tee out/build-mac.log | grep -E "error:|warning:|BUILD" | sort -u
-      - name: Pick simulators
-        if: ${{ !cancelled() }}
-        run: |
-          pick() { xcrun simctl list devices available | grep -E "$1" | head -1 | grep -oE "[0-9A-F-]{36}"; }
-          echo "IPHONE=$(pick '^ +iPhone 1[67]')" >> "$GITHUB_ENV"
-          echo "IPAD=$(pick '^ +iPad')" >> "$GITHUB_ENV"
-      - name: iPhone build and UI tests
-        if: ${{ !cancelled() }}
-        run: set -o pipefail; xcodebuild -project AEGIS.xcodeproj -scheme AEGIS -destination "id=$IPHONE" -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee out/test-iphone.log | grep -E "error:|warning:|AUDIT|Test Case|BUILD|TEST" | sort -u
-      - name: iPad UI tests
-        if: ${{ !cancelled() }}
-        run: set -o pipefail; xcodebuild -project AEGIS.xcodeproj -scheme AEGIS -destination "id=$IPAD" -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee out/test-ipad.log | grep -E "error:|AUDIT|Test Case|TEST" | sort -u
-      - name: Export screenshots
-        if: ${{ !cancelled() }}
-        run: |
-          for d in iphone ipad; do
-            [ -d out/$d.xcresult ] && xcrun xcresulttool export attachments --path out/$d.xcresult --output-path out/$d-screenshots || true
-          done
-          rm -rf out/*.xcresult
+      - name: Verify
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          TESTS: ${{ inputs.tests }}
+        run: bash tools/verify.sh "$PLATFORMS" "$TESTS"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
