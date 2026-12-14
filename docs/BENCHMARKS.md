@@ -9,6 +9,7 @@
 - It is **not** better than a simple "two in a row" staircase on retention. It ties or is slightly worse. What it gains is steadiness: far fewer reversals of help.
 - Giving less help always retains a little more in these simulations, and always costs more errors. AEGIS sits at one point on that trade-off.
 - The most harmful design choice tested is counting a helped success as a failure.
+- A planner that uses the skill model to choose the next rehearsal did not earn its place. The app uses simple rotation.
 - Two parts of the engine, the memorized state and the mixture of parameters, do not improve simulated retention. They are kept for fewer errors and for interpretability.
 
 ## Reproduce
@@ -167,6 +168,73 @@ Error of the predicted chance of unaided success. "Constant" knows the true popu
 
 AEGIS beats classic tracing and a running average in every family. It does not always beat the constant, and its ranking ability (AUC) is modest. Estimates should be read as rough, which is why the app describes skills in words.
 
+## What to practice next: a negative result
+
+The skill model includes forgetting, so it can ask which rehearsal would leave the most understanding a month from now. That planner was built and compared with simpler choices over 15 sessions in three weeks and 6 sessions in two weeks. Each simulated person had 10 or so skills shared between five rehearsals.
+
+**Rule fixed before the first run:** the planner goes into the app only if it clearly beats rotation after a month, in both design families and both schedules. On the design sample (400 people, seeds from 0) it failed: with 15 sessions in the activation family the difference was +0.001 ± 0.003.
+
+On the larger sample below it leads rotation by at most 0.004 over 15 sessions, and by up to 0.017 over 6. It also causes more errors in every case. The app uses rotation. The planner remains in `Benchmarks/` as a record.
+
+"Weakest first", perhaps the most intuitive choice, was usually the worst.
+
+<!-- table:planning -->
+
+| Schedule | Family | Choice of rehearsal | Planner minus this, after a month | Errors per step |
+|---|---|---|---|---|
+| 15 sessions in 3 weeks | matched | **Model-based planner** | 0.281 (reference) | 0.110 |
+| 15 sessions in 3 weeks | matched | Rotation | -0.001 ± 0.004 | 0.094 |
+| 15 sessions in 3 weeks | matched | Random | -0.001 ± 0.004 | 0.102 |
+| 15 sessions in 3 weeks | matched | Weakest first | +0.003 ± 0.004 | 0.093 |
+| 15 sessions in 3 weeks | matched | One at a time | -0.002 ± 0.003 | 0.091 |
+| 15 sessions in 3 weeks | activation | **Model-based planner** | 0.363 (reference) | 0.094 |
+| 15 sessions in 3 weeks | activation | Rotation | +0.003 ± 0.002 | 0.088 |
+| 15 sessions in 3 weeks | activation | Random | +0.001 ± 0.002 | 0.091 |
+| 15 sessions in 3 weeks | activation | Weakest first | +0.017 ± 0.002 | 0.089 |
+| 15 sessions in 3 weeks | activation | One at a time | +0.004 ± 0.002 | 0.082 |
+| 15 sessions in 3 weeks | logistic | **Model-based planner** | 0.289 (reference) | 0.115 |
+| 15 sessions in 3 weeks | logistic | Rotation | +0.002 ± 0.001 | 0.102 |
+| 15 sessions in 3 weeks | logistic | Random | +0.001 ± 0.001 | 0.110 |
+| 15 sessions in 3 weeks | logistic | Weakest first | +0.006 ± 0.001 | 0.101 |
+| 15 sessions in 3 weeks | logistic | One at a time | +0.003 ± 0.001 | 0.101 |
+| 15 sessions in 3 weeks | memorizer | **Model-based planner** | 0.229 (reference) | 0.125 |
+| 15 sessions in 3 weeks | memorizer | Rotation | +0.004 ± 0.001 | 0.104 |
+| 15 sessions in 3 weeks | memorizer | Random | +0.003 ± 0.001 | 0.111 |
+| 15 sessions in 3 weeks | memorizer | Weakest first | +0.006 ± 0.001 | 0.102 |
+| 15 sessions in 3 weeks | memorizer | One at a time | +0.004 ± 0.001 | 0.100 |
+| 15 sessions in 3 weeks | erratic | **Model-based planner** | 0.338 (reference) | 0.105 |
+| 15 sessions in 3 weeks | erratic | Rotation | +0.002 ± 0.003 | 0.094 |
+| 15 sessions in 3 weeks | erratic | Random | -0.000 ± 0.003 | 0.099 |
+| 15 sessions in 3 weeks | erratic | Weakest first | +0.011 ± 0.002 | 0.093 |
+| 15 sessions in 3 weeks | erratic | One at a time | +0.003 ± 0.003 | 0.088 |
+| 6 sessions in 2 weeks | matched | **Model-based planner** | 0.264 (reference) | 0.091 |
+| 6 sessions in 2 weeks | matched | Rotation | -0.000 ± 0.002 | 0.069 |
+| 6 sessions in 2 weeks | matched | Random | -0.000 ± 0.002 | 0.075 |
+| 6 sessions in 2 weeks | matched | Weakest first | -0.000 ± 0.002 | 0.069 |
+| 6 sessions in 2 weeks | matched | One at a time | +0.000 ± 0.002 | 0.066 |
+| 6 sessions in 2 weeks | activation | **Model-based planner** | 0.272 (reference) | 0.094 |
+| 6 sessions in 2 weeks | activation | Rotation | +0.017 ± 0.001 | 0.069 |
+| 6 sessions in 2 weeks | activation | Random | +0.013 ± 0.001 | 0.074 |
+| 6 sessions in 2 weeks | activation | Weakest first | +0.023 ± 0.001 | 0.068 |
+| 6 sessions in 2 weeks | activation | One at a time | +0.017 ± 0.001 | 0.067 |
+| 6 sessions in 2 weeks | logistic | **Model-based planner** | 0.262 (reference) | 0.100 |
+| 6 sessions in 2 weeks | logistic | Rotation | +0.002 ± 0.000 | 0.072 |
+| 6 sessions in 2 weeks | logistic | Random | +0.002 ± 0.000 | 0.084 |
+| 6 sessions in 2 weeks | logistic | Weakest first | +0.004 ± 0.000 | 0.073 |
+| 6 sessions in 2 weeks | logistic | One at a time | +0.003 ± 0.000 | 0.071 |
+| 6 sessions in 2 weeks | memorizer | **Model-based planner** | 0.215 (reference) | 0.105 |
+| 6 sessions in 2 weeks | memorizer | Rotation | +0.002 ± 0.000 | 0.072 |
+| 6 sessions in 2 weeks | memorizer | Random | +0.001 ± 0.000 | 0.078 |
+| 6 sessions in 2 weeks | memorizer | Weakest first | +0.002 ± 0.000 | 0.070 |
+| 6 sessions in 2 weeks | memorizer | One at a time | +0.002 ± 0.000 | 0.069 |
+| 6 sessions in 2 weeks | erratic | **Model-based planner** | 0.263 (reference) | 0.097 |
+| 6 sessions in 2 weeks | erratic | Rotation | +0.015 ± 0.001 | 0.072 |
+| 6 sessions in 2 weeks | erratic | Random | +0.012 ± 0.001 | 0.079 |
+| 6 sessions in 2 weeks | erratic | Weakest first | +0.020 ± 0.001 | 0.070 |
+| 6 sessions in 2 weeks | erratic | One at a time | +0.015 ± 0.001 | 0.068 |
+
+<!-- end -->
+
 ## Button size
 
 Share of simulated touches that miss.
@@ -232,9 +300,13 @@ The finder misses most of this spam. Much of it is mid-2000s ringtone and prize 
 
 Linux x86-64 under WSL 2, release build. These are not device measurements.
 
+<!-- table:performance -->
+
 | Operation | Result |
 |---|---|
-| One belief update and policy decision | 0.84 µs |
-| One complete rehearsal | 31 µs |
-| Finding cues in one message | 72 µs |
+| One belief update and policy decision | 0.86 µs |
+| One complete rehearsal | 19 µs |
+| Finding cues in one message | 43 µs |
 | Saved data after 200 rehearsals | 206 KB |
+
+<!-- end -->

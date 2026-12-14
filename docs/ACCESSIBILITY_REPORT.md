@@ -18,7 +18,9 @@ Results of the last full run are in `docs/results/verification.json`.
 
 ## Automated audit
 
-`AEGISUITests` runs Apple's accessibility audit on 17 screens, on iPhone and iPad. It covers contrast, hit regions, clipped text, text scaling, labels, and traits. Any finding on any screen fails the run, and none is filtered out. Each screen is judged after it settles, not during a transition, and from where it opens. Parts further down a long page are not audited.
+`AEGISUITests` runs Apple's accessibility audit on 36 screens, on iPhone and iPad. They include every step of the first version of all five rehearsals. It covers contrast, hit regions, clipped text, text scaling, labels, and traits. Any finding on any screen fails the run, and none is filtered out. Each screen is judged after it settles, not during a transition. The audit runs where the screen opens and again after every half screen of scrolling, to the end.
+
+A word cut in half by the edge of a scrolling area cannot be judged, so a finding there is deferred. It is dropped only if the same element, at the same place in the content, was also audited while fully in view. Otherwise the test fails.
 
 A separate test completes a whole payment at the largest text size.
 

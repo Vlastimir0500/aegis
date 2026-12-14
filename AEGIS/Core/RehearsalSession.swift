@@ -53,8 +53,8 @@ public struct Learner: Equatable, Codable, Sendable {
 
 extension Learner {
     /// The rehearsal left longest, starting with any never tried. In simulation
-    /// this did as well as a planner built on the skill model, and better than
-    /// practicing the weakest skill first (docs/BENCHMARKS.md).
+    /// this nearly matched a planner built on the skill model, with fewer errors,
+    /// and usually beat practicing the weakest skill first (docs/BENCHMARKS.md).
     public var suggestion: ScenarioID {
         ScenarioID.allCases.enumerated().min { a, b in
             let x = lastFinished(a.element), y = lastFinished(b.element)

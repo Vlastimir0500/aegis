@@ -115,6 +115,7 @@ def page():
     icon = (ROOT / "docs/design/icon.svg").read_text()
     cues = BENCH["cues"]
     perf = BENCH["performance"]
+    plan_lead = max(r["plannerAdvantageMonth"]["mean"] for r in BENCH["planning"] if r["arm"] == "Rotation" and r["schedule"].startswith("15"))
     est = {(r["family"], r["estimator"]): r["rmse"] for r in BENCH["estimation"]}
     families = list(dict.fromkeys(r["family"] for r in BENCH["estimation"]))
     span = lambda e: f"{min(est[f, e] for f in families):.2f} to {max(est[f, e] for f in families):.2f}"
@@ -155,7 +156,7 @@ def page():
 <p class="eq">LR<sub>h</sub> = (1 − s<sub>h</sub>) / g<sub>h</sub></p>
 <p>That is 4.5 when alone and 1.02 after a demonstration, for typical values. Twenty-seven parameter sets are tracked together, and help is withdrawn only when even a cautious reading supports it.</p>
 <h3>Help</h3>
-<p>There are four levels: on your own, a spoken hint, a highlight, and a demonstration. Help steps back one level at a time. Two errors in a row always bring some back. Each reversal raises the bar for the next withdrawal, which prevents flickering.</p>
+<p>There are four levels: on your own, a spoken hint, a highlight, and a demonstration. Help steps back one level at a time. Two errors in a row always bring some back. Each reversal raises the bar for the next withdrawal, which prevents flickering. After each rehearsal AEGIS says what it changed and why, taken from the decision itself.</p>
 <h3>Independence Index</h3>
 <p class="eq">I = 0.45·familiar + 0.35·unfamiliar + 0.20·after a day away</p>
 <p>Each part averages attempts scored by help, errors, and completion. Repeating one screen perfectly reaches only 0.45, and no first day can exceed 0.80. The weights are judgements, and the index has not been validated against real life.</p>
@@ -170,6 +171,8 @@ def page():
 <div class="chart"><b>Less help, more retention, more errors</b><span>Chance of success on a new layout after one week, activation family</span>{tradeoff()}</div>
 <div class="chart"><b>The lead over a tutorial depends on how much watching teaches</b><span>Difference in chance of success after one week. The main results assume 0.6. 300 simulated learners per point</span>{watching()}</div>
 <p>If watching teaches as much as doing, the lead is gone. Retrieval practice research supports the assumption in general, but it has not been measured for older adults learning phone tasks. This is the first thing a real study should test.</p>
+<h3>A planner that did not earn its place</h3>
+<p>The engine models forgetting, so it could also choose what to practice next. A planner built on that idea was compared with plain rotation under a rule fixed beforehand, and failed it. Over three weeks its lead was at most {plan_lead:.3f}, with more errors. The app suggests whichever rehearsal was left longest. Practicing the weakest skill first, the intuitive choice, was usually worst.</p>
 <h3>Other measurements</h3>
 <ul>
 <li><b>Skill estimates.</b> Typical error is {span('AEGIS three-state mixture')}, against {span('Classic BKT, help = failure')} for classic tracing. A constant that already knew the true average did better in the activation family, so estimates are rough.</li>
@@ -180,7 +183,7 @@ def page():
 <h2>6. Verification</h2>
 {gates()}
 <p>Run: <a href="{GATES['url']}">{GATES['url']}</a> (private repository). {GATES['environment']}</p>
-<p>The accessibility gate uses Apple's automated audit on {GATES['auditScreens']} screens, with no finding filtered out. The first audit failed. It led to real changes: faded controls during demonstrations, a small toolbar button that ignored text size, and small segmented controls were all replaced.</p>
+<p>The accessibility gate uses Apple's automated audit on {GATES['auditScreens']} screens, scrolled to the end. A finding on something cut off by an edge counts unless the same element was also audited in full view. No other finding is set aside. The first audit failed. It led to real changes: faded controls during demonstrations, a small toolbar button that ignored text size, and small segmented controls were all replaced.</p>
 <div class="shots">{shot('iphone-21-largest-phone', 'Largest accessibility text size.')}{shot('iphone-25-dark-message', 'Dark appearance.')}{shot('iphone-16-settings', 'Settings as full-size rows.')}</div>
 
 <h2>7. Limitations</h2>
@@ -202,7 +205,7 @@ def page():
 </ol>
 
 <h2>9. Authorship</h2>
-<p>The project owner supplied the concept, audience, scenarios, and principles. Claude, an AI tool by Anthropic, audited the research, derived the corrections, and wrote the code, tests, simulations, and this report. The app contains no generative AI and no third-party code. Details are in <i>AI_USE.md</i>, and what this means for the contest is in <i>SUBMISSION_GUIDE.md</i>.</p>
+<p>The project owner supplied the idea, name, audience, scenarios, principles, and source report, and made the decisions about platforms and process. Claude, an AI tool by Anthropic, audited the research, derived the corrections, and wrote all code, tests, simulations, and documents, including this report. The owner has not reviewed the code. The app contains no generative AI and no third-party code. Details are in <i>AI_USE.md</i>, and what this means for the contest is in <i>SUBMISSION_GUIDE.md</i>.</p>
 </html>"""
 
 

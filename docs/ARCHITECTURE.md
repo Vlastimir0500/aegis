@@ -40,6 +40,14 @@ speech, highlight, demonstration
 | `RehearsalSession` | State machine joining the above |
 | `Story` | Which four phones the introduction shows. No results |
 
+## Explaining decisions
+
+`RehearsalSession.helpChanges` records every net change in help, with a plain reason. The summary page shows them under "What I changed, and why". They come from the decision itself, not from a second model of it, and a test checks that each change is explained once and that nothing else is.
+
+## Suggesting practice
+
+`Learner.suggestion` is the rehearsal left longest. A model-based planner was tested and rejected (`BENCHMARKS.md`).
+
 ## Adding a skill
 
 Add a `SkillID` and a function in `ScenarioLibrary` that returns steps. Belief, help, variation, the practice phone, and accessibility all work from the step data. `ContentTests` then checks every one of the 81 variations.

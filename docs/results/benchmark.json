@@ -3553,13 +3553,1065 @@
     }
   ],
   "performance" : {
-    "cueMicroseconds" : 71.86452899999999,
-    "fullTaskMicroseconds" : 31.003760000000003,
+    "cueMicroseconds" : 43.227600249999995,
+    "fullTaskMicroseconds" : 18.895476666666667,
     "learnerBytes" : 206304,
-    "observeMicroseconds" : 0.8392208000000001,
+    "observeMicroseconds" : 0.855999,
     "platform" : "Linux x86_64 under WSL 2, release build",
-    "residentMegabytes" : 39.76171875
+    "residentMegabytes" : 39.7578125
   },
+  "planning" : [
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0029939008095473158,
+        "mean" : 0.10957467308325702
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0035638569923786244,
+        "mean" : 0.2806200367275618
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0046973347568682305,
+        "mean" : 0.3437713555087312
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0023397799696758628,
+        "mean" : 0.09420289855072397
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0036437079234569155,
+        "mean" : 0.2815445522148441
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0035256112069783473,
+        "mean" : -0.0009245154872825178
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.004855869586675449,
+        "mean" : 0.3455473234887696
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0024897279757386706,
+        "mean" : 0.10163330676953328
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.003649829153899543,
+        "mean" : 0.2816970834725557
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.003703388466280196,
+        "mean" : -0.001077046744994017
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.004727558854284637,
+        "mean" : 0.34439403192325385
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.002459677676480722,
+        "mean" : 0.09318749586384213
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0036056289228159105,
+        "mean" : 0.2778029826581967
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0036318284301327173,
+        "mean" : 0.002817054069365478
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.004698808004759234,
+        "mean" : 0.3394944529424629
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.0022776463946772214,
+        "mean" : 0.09133333333333256
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0036507678403305995,
+        "mean" : 0.282146196748344
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.003182507938482401,
+        "mean" : -0.0015261600207825258
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.004796089023357001,
+        "mean" : 0.34538319235840004
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.002300043330170933,
+        "mean" : 0.09417700477835092
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0026625113344836424,
+        "mean" : 0.3633017206866826
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.00285983798670944,
+        "mean" : 0.4163330471852555
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0022268662526281477,
+        "mean" : 0.088434782608695
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0025005796694159495,
+        "mean" : 0.3600736660068398
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0018621312956691447,
+        "mean" : 0.003228054679842569
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0027036436421186616,
+        "mean" : 0.42384444475446875
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0022699062130579818,
+        "mean" : 0.09100844440955472
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0025777536562648063,
+        "mean" : 0.3622634696753493
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0019918042254720818,
+        "mean" : 0.0010382510113332909
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0027593771192791065,
+        "mean" : 0.42466637008796415
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0022163777567943735,
+        "mean" : 0.08855720910210031
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0024234488324652017,
+        "mean" : 0.3465488666923252
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.001978547891694638,
+        "mean" : 0.016752853994356914
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.00271565288555985,
+        "mean" : 0.4108143561557408
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.0021296506117512025,
+        "mean" : 0.0823333333333327
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0024975653146727143,
+        "mean" : 0.3593151354945877
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0018743263051643555,
+        "mean" : 0.003986585192094449
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0027074219370290305,
+        "mean" : 0.4210535635234355
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.002849866498639743,
+        "mean" : 0.11493043884510473
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0019164065518108863,
+        "mean" : 0.28916308709411714
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.002505365641605773,
+        "mean" : 0.34347538042669373
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0024109410475018135,
+        "mean" : 0.10199999999999926
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0017795952882551898,
+        "mean" : 0.286944703121449
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0008422649793577026,
+        "mean" : 0.002218383972668615
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0022835558124912145,
+        "mean" : 0.33971323397207354
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0024193620105865113,
+        "mean" : 0.10972553758643085
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0018097518095080856,
+        "mean" : 0.2882460975536101
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0009353901630024283,
+        "mean" : 0.0009169895405070509
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.002346833490168288,
+        "mean" : 0.34253953825435435
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0025064507774834465,
+        "mean" : 0.10060670665314762
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0017190948110325545,
+        "mean" : 0.28328365509502235
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0008674001779110149,
+        "mean" : 0.0058794319990948295
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0022422844937423293,
+        "mean" : 0.33270470031749466
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.002312230130496598,
+        "mean" : 0.10107246376811524
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0017744429437224654,
+        "mean" : 0.2859065307362505
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0008427892923448792,
+        "mean" : 0.0032565563578669425
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0022754138323562226,
+        "mean" : 0.33721220002283453
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0029018765065362655,
+        "mean" : 0.12507527736438145
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0013564682642310693,
+        "mean" : 0.22885593976287702
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0015053040465174729,
+        "mean" : 0.24069438388250952
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0023977705471743133,
+        "mean" : 0.10411594202898494
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.001280813343172485,
+        "mean" : 0.22457732888864304
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0005391305617600534,
+        "mean" : 0.004278610874233608
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0013671534324726183,
+        "mean" : 0.23408889166596195
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.002515152640885773,
+        "mean" : 0.11051287386431696
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0013103499088054078,
+        "mean" : 0.22579546656522162
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0006069577034935672,
+        "mean" : 0.00306047319765497
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0014180401088481113,
+        "mean" : 0.23627798640106326
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0023833007560310287,
+        "mean" : 0.10220736117281956
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012585011797473418,
+        "mean" : 0.22259245789363805
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0005508437294739953,
+        "mean" : 0.006263481869238556
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.00132660150573517,
+        "mean" : 0.2312160812389683
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.002331014575879027,
+        "mean" : 0.0997536231884052
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012799036417070761,
+        "mean" : 0.2244777346425315
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0005455465605456819,
+        "mean" : 0.0043782051203450105
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.001357772160793811,
+        "mean" : 0.23340516873601008
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.002702830257904685,
+        "mean" : 0.10460351366697118
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0029219557606423373,
+        "mean" : 0.3384879178105723
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.00332904343056282,
+        "mean" : 0.38349612590742627
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0021918259561007165,
+        "mean" : 0.09405797101449224
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.002554544403486959,
+        "mean" : 0.3363588563409687
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0025186539552646,
+        "mean" : 0.0021290614696037507
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.002938706552301774,
+        "mean" : 0.39035254031556027
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.002343760778300659,
+        "mean" : 0.09866712064174389
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0026971381722870574,
+        "mean" : 0.3386766254122594
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.002650007990563344,
+        "mean" : -0.00018870760168740192
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0030789434714573976,
+        "mean" : 0.3918455300565226
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0022853332922729416,
+        "mean" : 0.093249812253989
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0024995926703618603,
+        "mean" : 0.32780479895516473
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.00247465771199123,
+        "mean" : 0.010683118855407495
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.00294885063602485,
+        "mean" : 0.3829002214584267
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.0021800928862514926,
+        "mean" : 0.08844927536231832
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.002536796926627694,
+        "mean" : 0.3356766840427148
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0025061502016387295,
+        "mean" : 0.0028112337678575287
+      },
+      "schedule" : "15 sessions in 3 weeks",
+      "week" : {
+        "ci" : 0.0029100652645880336,
+        "mean" : 0.3879166068595393
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0037179724440628693,
+        "mean" : 0.09088901098901107
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0030352943066809393,
+        "mean" : 0.264217019665365
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.004252683929233026,
+        "mean" : 0.31269712965402585
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0029802014530398305,
+        "mean" : 0.06860714285714252
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0030641939095339982,
+        "mean" : 0.26424164660061
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.002301670378160368,
+        "mean" : -2.4626935244942777e-05
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.004265690504337423,
+        "mean" : 0.3103040862639775
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0030917676166627855,
+        "mean" : 0.07461868964368966
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0031131360910582506,
+        "mean" : 0.2644761897657186
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.002464540577162172,
+        "mean" : -0.00025917010035366144
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0042377709451262326,
+        "mean" : 0.3104266509021608
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0029985972882403187,
+        "mean" : 0.0692933982683987
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.003145713737813823,
+        "mean" : 0.26449290524511343
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0024459690194267715,
+        "mean" : -0.00027588557974824514
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.004295677602087467,
+        "mean" : 0.30668712876986415
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.002862793388630414,
+        "mean" : 0.06599999999999948
+      },
+      "family" : "matched",
+      "month" : {
+        "ci" : 0.0030578222289138965,
+        "mean" : 0.2639184408788457
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0020907165123778436,
+        "mean" : 0.00029857878651932745
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.004220586591444976,
+        "mean" : 0.30839011127030347
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0033626000382465694,
+        "mean" : 0.09361721611721625
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0018310541906094659,
+        "mean" : 0.2717061806511693
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0021238448599667672,
+        "mean" : 0.30780990783060114
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0028464874654371506,
+        "mean" : 0.06864285714285677
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0015888561222464296,
+        "mean" : 0.25488791152314866
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.000815960313655388,
+        "mean" : 0.016818269128020775
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0018718401052626613,
+        "mean" : 0.2857315372739139
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0029700934230178166,
+        "mean" : 0.07396900599400617
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0017577571900841732,
+        "mean" : 0.2586138419027718
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0012308845453401968,
+        "mean" : 0.013092338748397379
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0020636146433084777,
+        "mean" : 0.2899570774811976
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.002822967674897701,
+        "mean" : 0.06830719280719316
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0015120336748506546,
+        "mean" : 0.24836805035618545
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0011263323080892302,
+        "mean" : 0.023338130294984123
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.001795564810335544,
+        "mean" : 0.276150027359209
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.0028768211623248275,
+        "mean" : 0.06667857142857103
+      },
+      "family" : "activation",
+      "month" : {
+        "ci" : 0.0015759933524669037,
+        "mean" : 0.2542499821198371
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0008301382955937434,
+        "mean" : 0.017456198531332016
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0018384989189002842,
+        "mean" : 0.28336524644287925
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0036128683250069875,
+        "mean" : 0.09965659340659351
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.001650941064003527,
+        "mean" : 0.2616566274958805
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0021720373191439833,
+        "mean" : 0.287891749500647
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0030276515277973697,
+        "mean" : 0.07182142857142823
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0016100846671427817,
+        "mean" : 0.25927441929802036
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0002467518771725066,
+        "mean" : 0.0023822081978599062
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0021127477052443016,
+        "mean" : 0.28258472361101206
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.0032640683328330413,
+        "mean" : 0.08367386779886793
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0016250025487729758,
+        "mean" : 0.2595471722002488
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0003722220500403422,
+        "mean" : 0.0021094552956315567
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0021424927529524237,
+        "mean" : 0.28333371121370715
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.003142281020660688,
+        "mean" : 0.072673942723943
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.0015984190048901168,
+        "mean" : 0.2577052290848601
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.00035610677023907973,
+        "mean" : 0.0039513984110202864
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0020923861565959306,
+        "mean" : 0.27941396485150405
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.0030397170064792984,
+        "mean" : 0.07092857142857106
+      },
+      "family" : "logistic",
+      "month" : {
+        "ci" : 0.001609850630911021,
+        "mean" : 0.25904069748970976
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0002509647215042005,
+        "mean" : 0.00261593000617103
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.002112702484122592,
+        "mean" : 0.2820075024183688
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0035820149259307987,
+        "mean" : 0.10528461538461556
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012182360000973877,
+        "mean" : 0.2154249954945923
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0012418824088880575,
+        "mean" : 0.2193958026059903
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.002870902223967173,
+        "mean" : 0.0723214285714283
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012086972650111258,
+        "mean" : 0.21368664059040432
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0001229118212977901,
+        "mean" : 0.00173835490418802
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0012154316080886865,
+        "mean" : 0.21623958145544284
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.003051045123398056,
+        "mean" : 0.07846451881451899
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012213656394901222,
+        "mean" : 0.21421048825825542
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.00018924272362243682,
+        "mean" : 0.0012145072363367888
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.00124354450296663,
+        "mean" : 0.21721118853315038
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.002846024819713547,
+        "mean" : 0.07018040293040337
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012059455864675383,
+        "mean" : 0.21317800840179324
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.00015824879151698823,
+        "mean" : 0.0022469870927990013
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0012102765432891512,
+        "mean" : 0.2153704289101224
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.002911280311658956,
+        "mean" : 0.0694642857142854
+      },
+      "family" : "memorizer",
+      "month" : {
+        "ci" : 0.0012088023030603716,
+        "mean" : 0.21363573208034234
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0001246287658491417,
+        "mean" : 0.0017892634142500272
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0012143416185559225,
+        "mean" : 0.21599444845127985
+      }
+    },
+    {
+      "arm" : "Model-based planner",
+      "errorsPerStep" : {
+        "ci" : 0.0037051408372043167,
+        "mean" : 0.0970042124542125
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.001893461711082855,
+        "mean" : 0.26280983386543083
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0,
+        "mean" : 0
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0022333316704017036,
+        "mean" : 0.29352921687147865
+      }
+    },
+    {
+      "arm" : "Rotation",
+      "errorsPerStep" : {
+        "ci" : 0.0030350177813206966,
+        "mean" : 0.07157142857142827
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0015845092811282956,
+        "mean" : 0.2478041933292745
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0010880179074744605,
+        "mean" : 0.015005640536156549
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.001900484173631154,
+        "mean" : 0.2736890023215632
+      }
+    },
+    {
+      "arm" : "Random",
+      "errorsPerStep" : {
+        "ci" : 0.003182907296414486,
+        "mean" : 0.07870083250083264
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0017429749623243502,
+        "mean" : 0.2512112857716419
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0013578954877916558,
+        "mean" : 0.01159854809378884
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.002086110287344867,
+        "mean" : 0.27769870534171676
+      }
+    },
+    {
+      "arm" : "Weakest first",
+      "errorsPerStep" : {
+        "ci" : 0.0029876626685040263,
+        "mean" : 0.06954946719946757
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.001521702341996989,
+        "mean" : 0.24259076233392451
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0013164138375614972,
+        "mean" : 0.020219071531506698
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0018101246395091288,
+        "mean" : 0.26614948625078083
+      }
+    },
+    {
+      "arm" : "One at a time",
+      "errorsPerStep" : {
+        "ci" : 0.002964125240005634,
+        "mean" : 0.0684999999999997
+      },
+      "family" : "erratic",
+      "month" : {
+        "ci" : 0.0015770203493933078,
+        "mean" : 0.24735794501451994
+      },
+      "plannerAdvantageMonth" : {
+        "ci" : 0.0010974852148308149,
+        "mean" : 0.015451888850911137
+      },
+      "schedule" : "6 sessions in 2 weeks",
+      "week" : {
+        "ci" : 0.0018700753787630117,
+        "mean" : 0.27197956152500236
+      }
+    }
+  ],
   "sensitivity" : [
     {
       "aegisAdvantageWeek" : {

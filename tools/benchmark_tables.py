@@ -74,7 +74,27 @@ def detection():
         [r["trueSensitivity"], r["items"], f"{r['meanEstimate']:.2f}", f"{r['sdEstimate']:.2f}"] for r in DATA["detection"]])
 
 
+def planning():
+    out = []
+    for r in DATA["planning"]:
+        if r["arm"] != "Model-based planner":
+            out.append([r["schedule"], r["family"], r["arm"], signed(r["plannerAdvantageMonth"]), f"{r['errorsPerStep']['mean']:.3f}"])
+        else:
+            out.append([r["schedule"], r["family"], "**Model-based planner**", f"{r['month']['mean']:.3f} (reference)", f"{r['errorsPerStep']['mean']:.3f}"])
+    return table(["Schedule", "Family", "Choice of rehearsal", "Planner minus this, after a month", "Errors per step"], out)
+
+
+def performance():
+    p = DATA["performance"]
+    return table(["Operation", "Result"], [
+        ["One belief update and policy decision", f"{p['observeMicroseconds']:.2f} µs"],
+        ["One complete rehearsal", f"{p['fullTaskMicroseconds']:.0f} µs"],
+        ["Finding cues in one message", f"{p['cueMicroseconds']:.0f} µs"],
+        ["Saved data after 200 rehearsals", f"{p['learnerBytes'] / 1000:.0f} KB"]])
+
+
 TABLES = {
+    "planning": planning, "performance": performance,
     "advantage": lambda: advantage(DATA["main"]), "costs": lambda: costs(DATA["main"]),
     "ablation": lambda: advantage(DATA["ablations"]), "ablationcosts": lambda: costs(DATA["ablations"]),
     "sensitivity": sensitivity, "thresholds": thresholds, "estimation": estimation, "touch": touch, "detection": detection,
