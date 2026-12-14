@@ -1,0 +1,106 @@
+"""Static contracts only. This cannot evaluate a rendered view or an OS service."""
+import json
+from pathlib import Path
+import re
+import struct
+import tempfile
+import xml.etree.ElementTree as ET
+import zlib
+import generate_project as generator
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "AEGIS/Assets.xcassets"
+APP = ROOT / "AEGIS/App"
+
+
+def require(ok, detail):
+    if not ok:
+        raise ValueError(detail)
+
+
+def png(path, expected):
+    data = path.read_bytes()
+    require(data[:8] == b"\x89PNG\r\n\x1a\n", path)
+    offset = 8
+    kinds = []
+    while offset < len(data):
+        size, kind = struct.unpack_from(">I4s", data, offset)
+        end = offset + 8 + size
+        crc, = struct.unpack_from(">I", data, end)
+        require(crc == zlib.crc32(data[offset+4:end]), f"Corrupt {path}")
+        if kind == b"IHDR":
+            w, h = struct.unpack_from(">II", data, offset+8)
+            require((w, h) == (expected, expected), f"Wrong icon dimensions in {path}")
+        kinds.append(kind)
+        offset = end + 4
+    require(kinds[0] == b"IHDR" and b"IDAT" in kinds and kinds[-1] == b"IEND", path)
+
+
+def resources():
+    # Recreate the synchronized project, scheme and all generated catalog metadata out of tree.
+    with tempfile.TemporaryDirectory() as folder:
+        original = generator.ROOT
+        try:
+            generator.ROOT = Path(folder)
+            generator.assets()
+            generator.project()
+            for f in generator.ROOT.rglob("*"):
+                if f.is_file():
+                    target = ROOT / f.relative_to(generator.ROOT)
+                    require(target.read_text(encoding="utf8") == f.read_text(encoding="utf8"),
+                            f"Project or resource drift at {target}")
+        finally:
+            generator.ROOT = original
+    scheme = ET.parse(ROOT / "AEGIS.xcodeproj/xcshareddata/xcschemes/AEGIS.xcscheme")
+    require(scheme.find(".//TestableReference[@skipped='NO']/BuildableReference[@BlueprintName='AEGISUITests']") is not None,
+            "UI suite is disabled")
+    icons = ASSETS / "AppIcon.appiconset"
+    manifest = json.loads((icons / "Contents.json").read_text(encoding="utf8"))
+    for icon in manifest["images"]:
+        pixels = int(icon["size"].split("x")[0]) * int(icon.get("scale", "1x")[0])
+        png(icons / icon["filename"], pixels)
+    for f in ASSETS.rglob("*.json"):
+        require(json.loads(f.read_text(encoding="utf8"))["info"]["version"] == 1, f)
+    print(f"Project, test scheme, {len(manifest['images'])} icon slots and four modes of {len(generator.COLORS)} colors agree.")
+
+
+def sources():
+    project = (ROOT / "AEGIS.xcodeproj/project.pbxproj").read_text(encoding="utf8")
+    package = (ROOT / "Package.swift").read_text(encoding="utf8")
+    require("developmentRegion = en;" in project and "knownRegions = (en, Base);" in project,
+            "Check the English development region")
+    require("ENABLE_APP_SANDBOX = YES" in project, "Missing macOS sandbox setting")
+    require(not re.search(r"XCRemoteSwiftPackageReference|PBXShellScriptBuildPhase|\.package\s*\(|https?://", package + project), "Review dependency changes")
+    require(not list((ROOT / "AEGIS").rglob("*.entitlements")), "Review changed app entitlements")
+    files = sorted((ROOT / "AEGIS").rglob("*.swift"))
+    code = "\n".join(f.read_text(encoding="utf8") for f in files)
+    allowed = {"Foundation", "SwiftUI", "SwiftData", "AVFoundation", "PhotosUI", "Vision", "NaturalLanguage", "AppIntents"}
+    imports = set(re.findall(r"(?m)^\s*(?:@\w+\s+)?import\s+(\w+)", code))
+    require(imports <= allowed, f"Review imported modules {imports - allowed}")
+    require(not re.search(r"\b(?:URLSession|URLRequest|WKWebView|WebView|NSURLConnection|NWConnection|AsyncImage|openURL|CKContainer|NSUbiquitousKeyValueStore|UIPasteboard|NSPasteboard)\b|https?://", code),
+            "Review network, clipboard or cloud usage")
+    require(not re.search(r'(?m)^\s*(?:Text|Label|Button)\(\s*""', code), "Empty English copy")
+    require(not any(x in code for x in ("\ufffd", "NSLocalizedString(\"\"", "TODO:", "FIXME:")), "Review incomplete app text")
+    for catalog in APP.parent.rglob("*.xcstrings"):
+        data = json.loads(catalog.read_text(encoding="utf8"))
+        require(data["sourceLanguage"] == "en", catalog)
+        for key, entry in data["strings"].items():
+            require(key.strip() and entry.get("extractionState") != "stale", f"Review {key!r}")
+    for name in re.findall(r'Color\("(\w+)"\)', code):
+        require(name in generator.COLORS, f"Missing color {name}")
+    ui = (ROOT / "AEGISUITests/AEGISUITests.swift").read_text(encoding="utf8")
+    for token in ("accessibilityVoiceOverEnabled", "accessibilityReduceMotion", "accessibilityLabel",
+                  "dynamicTypeSize", "targetHeight", ".isHeader", ".isSelected", "AccessibilityNotification.Announcement"):
+        require(token in code, f"Missing accessibility structure {token}")
+    for token in ("performAccessibilityAudit", "AccessibilityXXXL", ".landscapeLeft", ".dark",
+                  "sendMoney", "deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"):
+        require(token in ui, f"Missing UI coverage {token}")
+    require(not re.search(r"\.dynamicTypeSize\(|\.minimumScaleFactor\(", code), "Review text scaling restrictions")
+    require(not re.search(r"\bXCTSkip|\.disabled\(", ui), "Review skipped UI tests")
+    require("cloudKitDatabase: .none" in code and ".onDisappear { clear() }" in code, "Review data retention")
+    print(f"{len(files)} app sources checked for dependencies, English copy and accessibility structure.")
+
+
+if __name__ == "__main__":
+    resources()
+    sources()

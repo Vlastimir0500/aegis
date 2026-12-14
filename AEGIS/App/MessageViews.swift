@@ -31,16 +31,46 @@ struct MessageCheckView: View {
     @State private var cues: [Cue]?
     @State private var mayNotBeEnglish = false
     @FocusState private var isTyping: Bool
+    @AccessibilityFocusState private var resultIsFocused: Bool
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .onChange(of: cues) { _, found in
+                    guard found != nil else { return }
+                    proxy.scrollTo("messageResult", anchor: .top)
+                    resultIsFocused = true
+                }
+                .onChange(of: problem) { _, message in
+                    guard let message else { return }
+                    proxy.scrollTo("messageProblem")
+                    AccessibilityNotification.Announcement(message).post()
+                }
+        }
+        .navigationTitle("Check a message")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .onChange(of: text) {
+            cues = nil
+            problem = nil
+        }
+        .task(id: picked) {
+            if let picked { await read(picked) }
+        }
+        .onDisappear { clear() }
+    }
+
+    private var page: some View {
         Page {
             Text("Let’s look at it together").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Paste the words, or choose a screenshot. It stays on this device and is forgotten when you leave.")
+            Text("Paste the words or choose a screenshot. AEGIS checks it on this device and clears its copy when you leave.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
             TextField("Type or paste the message here", text: $text, axis: .vertical)
                 .font(.title3)
                 .lineLimit(4...12)
+                .autocorrectionDisabled()
                 .focused($isTyping)
                 .padding(16)
                 .background(Color.card, in: .rect(cornerRadius: 18))
@@ -50,25 +80,32 @@ struct MessageCheckView: View {
                 Label(isReading ? "Reading…" : "Choose a screenshot", systemImage: "photo")
             }
             .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("chooseScreenshot")
             .disabled(isReading)
-            if let problem { Text(problem).font(.body) }
+            if let problem {
+                Text(problem).font(.body).accessibilityIdentifier("messageProblem").id("messageProblem")
+            }
             Button("Show me what to notice", action: look)
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("look")
-            if let cues { result(cues) }
-        }
-        .navigationTitle("Check a message")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .onChange(of: text) { cues = nil }
-        .onChange(of: picked) { _, item in
-            guard let item else { return }
-            Task { await read(item) }
+            if !text.isEmpty || isReading {
+                Button("Clear this message", action: clear)
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityIdentifier("clearMessage")
+            }
+            if let cues {
+                VStack(alignment: .leading, spacing: 20) { result(cues) }
+                    .id("messageResult")
+            }
         }
     }
 
     @ViewBuilder private func result(_ cues: [Cue]) -> some View {
+        if text.count > CueDetector.maximumLength {
+            Text("Only the first \(CueDetector.maximumLength) characters were checked. Clear this message and paste the next part to check it too.")
+                .font(.body)
+                .accessibilityIdentifier("partialMessage")
+        }
         if mayNotBeEnglish {
             Text("AEGIS knows English wording best, so it may miss things in this message.").font(.body)
         }
@@ -79,8 +116,10 @@ struct MessageCheckView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("noCues")
+            .accessibilityFocused($resultIsFocused)
         } else {
             Text("Things to notice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($resultIsFocused)
             CueList(cues: cues)
         }
         Card {
@@ -88,7 +127,19 @@ struct MessageCheckView: View {
             Text("Leave the message alone for a moment. Open the organization’s own app, or call the number printed on your card or bill.").font(.body)
         }
         let scenario = CueDetector.practice(for: cues)
-        Button("Practice this: \(scenario.title.lowercased())") { practice(scenario) }.buttonStyle(MainButtonStyle())
+        Button("Practice this: \(scenario.title.lowercased())") { practice(scenario) }
+            .buttonStyle(MainButtonStyle())
+            .accessibilityIdentifier("practiceMessage")
+    }
+
+    private func clear() {
+        picked = nil
+        text = ""
+        problem = nil
+        cues = nil
+        isReading = false
+        mayNotBeEnglish = false
+        isTyping = false
     }
 
     private func look() {
@@ -99,25 +150,33 @@ struct MessageCheckView: View {
         }
         problem = nil
         let language = NLLanguageRecognizer()
-        language.processString(text)
+        language.processString(String(text.prefix(CueDetector.maximumLength)))
         let english = language.languageHypotheses(withMaximum: 3)[.english] ?? 0
         mayNotBeEnglish = text.count > 20 && english < 0.5
         cues = CueDetector().cues(in: text)
     }
 
     private func read(_ item: PhotosPickerItem) async {
+        let original = text
         isReading = true
         problem = nil
-        defer { isReading = false; picked = nil }
+        defer {
+            if picked == item { isReading = false; picked = nil }
+        }
         do {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadUnknown) }
+            try Task.checkCancellation()
             let found = try await Self.recognize(data)
-            if found.isEmpty {
+            guard !Task.isCancelled, picked == item else { return }
+            if text != original {
+                problem = "You edited the message while the picture was being read. Your words have been kept."
+            } else if found.isEmpty {
                 problem = "No words were found in that picture. You can type the message instead."
             } else {
                 text = found
             }
         } catch {
+            guard !Task.isCancelled, picked == item else { return }
             problem = "That picture could not be read. You can type the message instead."
         }
     }
@@ -142,6 +201,7 @@ struct DrillView: View {
     @State private var index = 0
     @State private var answer: Bool?
     @State private var agreed = 0
+    @AccessibilityFocusState private var feedbackIsFocused: Bool
 
     private let detector = CueDetector()
 
@@ -151,13 +211,17 @@ struct DrillView: View {
                 question(messages[index])
             } else if !messages.isEmpty {
                 Text("You read \(messages.count) messages.").font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("drillSummary")
                 Text(agreed == messages.count ? "Every choice fit the message." : "\(agreed) choices fit the message. The others are worth another look another day.")
                     .font(.title3)
-                Text("Practice like this fades within weeks, so a short visit now and then helps more than a long one.")
+                Text("When a message asks you to act, pause and check by a route you choose.")
                     .font(.title3)
-                Button("Done") { dismiss() }.buttonStyle(MainButtonStyle())
+                Button("Done") { dismiss() }.buttonStyle(MainButtonStyle()).accessibilityIdentifier("drillDone")
             }
         }
+        .id(index)
+        .onChange(of: answer) { _, value in feedbackIsFocused = value != nil }
         .navigationTitle("Reading messages")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -169,6 +233,7 @@ struct DrillView: View {
 
     @ViewBuilder private func question(_ m: ScamMessage) -> some View {
         Text("Message \(index + 1) of \(messages.count)").font(.body).foregroundStyle(Color.quietInk)
+            .accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: 6) {
             Text(m.sender).font(.headline).foregroundStyle(Color.quietInk)
             Text(m.text).font(.title2).padding(18).background(Color.card, in: .rect(cornerRadius: 20))
@@ -176,11 +241,12 @@ struct DrillView: View {
         .accessibilityElement(children: .combine)
         if let answer {
             let cues = detector.cues(in: m.text)
-            Text(answer == m.deservesCheck ? "That fits." : m.deservesCheck ? "This one deserves a check." : "This one asks nothing of you.")
+            Text(answer == m.deservesCheck ? "That fits." : m.deservesCheck ? "This one deserves a check." : "It’s fine to check if you’re unsure.")
                 .font(.title2.weight(.semibold))
                 .accessibilityIdentifier("drillFeedback")
+                .accessibilityFocused($feedbackIsFocused)
             if cues.isEmpty {
-                Text("There is no deadline, no request, and no link. Most messages are like this.").font(.title3)
+                Text("AEGIS found no familiar pressure cues. That alone cannot tell you who sent the message.").font(.title3)
             } else {
                 CueList(cues: cues)
             }

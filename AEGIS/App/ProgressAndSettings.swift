@@ -25,10 +25,10 @@ struct IndexCard: View {
     }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout = typeSize >= .xLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20)) : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
         Card {
-            Text("Independence").font(.headline)
+            Text("Independence").font(.headline).accessibilityAddTraits(.isHeader)
             layout {
                 ring
                 VStack(alignment: .leading, spacing: 14) {
@@ -42,6 +42,12 @@ struct IndexCard: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+            }
+            if summary.measurable < 1 {
+                Text("With the practice so far, the highest possible score is \(summary.measurable.formatted(.percent.precision(.fractionLength(0)))). Dashed sections are still waiting for practice.")
+                    .font(.body)
+                    .foregroundStyle(Color.quietInk)
+                    .accessibilityIdentifier("measurable")
             }
         }
         .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 1)) { isDrawn = true } }
@@ -64,7 +70,8 @@ struct IndexCard: View {
             Text(summary.index.formatted(.percent.precision(.fractionLength(0))))
                 .font(.title.bold().monospacedDigit())
         }
-        .frame(width: min(diameter, 260), height: min(diameter, 260))
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: min(diameter, 260))
         .padding(7)
         .accessibilityElement()
         .accessibilityLabel("Independence")
@@ -78,12 +85,14 @@ struct IndependenceView: View {
     var body: some View {
         Page {
             Text("My independence").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            if app.learner.records.isEmpty {
-                Text("Practice something once, and this page will show what you can already do on your own.").font(.title3)
+            if app.learner.beliefs.isEmpty {
+                Text("Choose a practice task on the home page to see which steps you can do on your own. Asha’s story stays separate.")
+                    .font(.title3)
+                    .accessibilityIdentifier("emptyProgress")
             } else {
                 IndexCard(summary: app.learner.independence())
                 Card {
-                    Text("What you can do").font(.headline)
+                    Text("What you can do").font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(SkillID.allCases.filter { app.learner.beliefs[$0] != nil }, id: \.self) { skill in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(skill.ability).font(.body.weight(.medium))
@@ -119,7 +128,8 @@ struct ExplanationView: View {
     var body: some View {
         Page {
             Text("How this is worked out").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Each finished step earns full credit when done alone, and less when a hint, a highlight, or a demonstration came first. Steps that move money or share a code count double.")
+            Text("Finishing a step on your own earns full credit. A hint leaves 70 percent, an outline 40 percent, and a demonstration 10 percent. Each wrong choice reduces the remaining credit by a quarter.")
+            Text("Steps where the details matter most count double. These include checking an amount and choosing who to pay. Recent practice counts more than older practice.")
             Text("A task that ends with the wrong result earns nothing. One stopped part-way can earn at most half.")
             Text("Screens you know make up 45 percent, screens you had never seen 35 percent, and coming back after a day 20 percent. So nobody can reach 100 percent on the first day.")
             Text("Time is never part of it. This describes practice inside AEGIS. It is not a test of ability or health.")
@@ -134,6 +144,8 @@ struct ExplanationView: View {
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.targetHeight) private var height
     @State private var voice = Voice()
     @State private var isConfirmingErase = false
 
@@ -143,10 +155,18 @@ struct SettingsView: View {
             Text("Settings").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Card {
                 Toggle("Read each step aloud", isOn: $app.preferences.readsAloud).font(.title3)
+                    .frame(minHeight: height)
+                    .accessibilityIdentifier("readAloud")
                 Choices(title: "Speaking speed", selection: $app.preferences.speechRate,
                         options: [("Slower", 0.4), ("Usual", 0.46), ("Faster", 0.52)])
-                Button("Hear an example") { voice.say("Take all the time you like.", rate: app.preferences.speechRate) }
-                    .buttonStyle(QuietButtonStyle())
+                if voiceOver {
+                    Text("VoiceOver reads the guidance using its own voice and speed.").font(.body)
+                } else {
+                    Text("“Take all the time you like.”").font(.body)
+                    Button("Hear an example") { voice.say("Take all the time you like.", rate: app.preferences.speechRate) }
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("voiceExample")
+                }
             }
             Card {
                 Choices(title: "How long help waits", selection: $app.preferences.paceMultiplier,
@@ -162,14 +182,15 @@ struct SettingsView: View {
                 Text("Text size follows your device’s own setting.").font(.body).foregroundStyle(Color.quietInk)
             }
             Card {
-                Text("Your privacy").font(.title3.weight(.semibold))
-                Text("AEGIS remembers only how your practice went, on this device. It never connects to the internet, and it cannot see your other apps, your real messages, or your accounts.").font(.body)
+                Text("Your privacy").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text("AEGIS remembers practice, tap positions within buttons and settings on this device. It reads only the message or picture you choose to share. Your device backup may include practice and settings.").font(.body)
+                if let warning = app.storageWarning { Label(warning, systemImage: "exclamationmark.circle") }
                 Button("Forget everything", role: .destructive) { isConfirmingErase = true }
                     .buttonStyle(QuietButtonStyle())
                     .accessibilityIdentifier("erase")
             }
             Card {
-                Text("About").font(.title3.weight(.semibold))
+                Text("About").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Text("People, companies, accounts, and messages in AEGIS are invented. AEGIS teaches phone skills. It does not assess or treat any health condition, and it cannot tell you whether a real message is genuine.").font(.body)
             }
         }
@@ -182,5 +203,6 @@ struct SettingsView: View {
             Button("Keep", role: .cancel) {}
         }
         .onDisappear { voice.stop() }
+        .onChange(of: voiceOver) { _, enabled in if enabled { voice.stop() } }
     }
 }

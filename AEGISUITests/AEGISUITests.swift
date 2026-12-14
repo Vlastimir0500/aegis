@@ -18,12 +18,32 @@ final class AEGISUITests: XCTestCase {
 
     private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.descendants(matching: .any)[id].firstMatch
-        XCTAssertTrue(e.waitForExistence(timeout: 10), "missing \(id)", file: file, line: line)
+        guard e.waitForExistence(timeout: 10) else {
+            XCTFail("missing \(id)", file: file, line: line)
+            return
+        }
+        // A target may be above the viewport after a correction or below it
+        // after help arrives. Move the column that actually owns this target.
+        if !e.isHittable {
+            let owner = app.scrollViews.containing(.any, identifier: id).firstMatch
+            let area = owner.exists ? owner : app.scrollViews.firstMatch
+            for _ in 0..<20 {
+                if e.isHittable || !area.exists { break }
+                let above = !e.frame.isEmpty && e.frame.midY < area.frame.midY
+                #if os(macOS)
+                area.scroll(byDeltaX: 0, deltaY: above ? 160 : -160)
+                #else
+                if above { area.swipeDown(velocity: .slow) } else { area.swipeUp(velocity: .slow) }
+                #endif
+            }
+        }
+        guard e.isEnabled, e.isHittable else {
+            XCTFail("unreachable \(id) at \(e.frame)", file: file, line: line)
+            return
+        }
         #if os(macOS)
-        for _ in 0..<12 where !e.isHittable { app.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -160) }
         e.click()
         #else
-        for _ in 0..<6 where !e.isHittable { app.swipeUp() }
         e.tap()
         #endif
     }
@@ -68,7 +88,10 @@ final class AEGISUITests: XCTestCase {
             if run < 4 { photo("05-between-\(run)"); tap("nextPhone") }
         }
         XCTAssertTrue(text("finale").contains("needed nothing"), text("finale"))
+        XCTAssertTrue(text("storyAlone").contains("3 of 3"))
         photo("06-finale")
+        tap("finishStory"); tap("progress")
+        XCTAssertTrue(text("emptyProgress").contains("separate"), "story changed saved practice")
     }
 
     func testStoryKeepsHelpForSomeoneWhoStruggles() {
@@ -97,6 +120,7 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(text("headline"), "You finished. Next time, help will wait a little longer.")
         photo("14-summary")
         tap("done"); tap("progress"); photo("15-independence")
+        XCTAssertTrue(text("measurable").contains("45"), "only practiced performance is measured")
     }
 
     /// The same task by someone who asks to try first and needs nothing.
@@ -135,6 +159,20 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(text("headline"), "Stopping is fine. It will be here when you want it.")
     }
 
+    func testCorrectingAnAmountAndTryingAgain() {
+        launch()
+        tap("sendMoney"); tap("begin")
+        waitForHelp(); tap("pay"); waitForHelp(); tap("patel")
+        waitForHelp(); tap("key2"); tap("key4"); tap("next")
+        XCTAssertTrue(text("note").contains("25 dollars"))
+        photo("28-check-amount")
+        tap("erase"); tap("key5"); tap("next")
+        waitForHelp(); tap("right"); waitForHelp(); tap("send")
+        XCTAssertEqual(text("headline"), "You finished with help. You can try again whenever you like.")
+        tap("again")
+        XCTAssertTrue(app.buttons["begin"].waitForExistence(timeout: 5))
+    }
+
     func testMessageCheckNeverGivesAVerdict() {
         launch()
         tap("checkMessage")
@@ -149,77 +187,68 @@ final class AEGISUITests: XCTestCase {
         launch()
         tap("drill")
         for i in 0..<8 { if i == 0 { photo("18-drill") }; tap("drillCheck"); if i == 0 { photo("19-drill-feedback") }; tap("drillNext") }
+        XCTAssertTrue(text("drillSummary").contains("8"))
+        photo("29-drill-summary")
+        tap("drillDone")
     }
+
+    #if os(macOS)
+    func testAuditMac() throws {
+        launch()
+        XCTAssertTrue(app.buttons["story"].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
+        tap("settings")
+        XCTAssertTrue(app.buttons["Slower"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit()
+        goBack(); tap("sendMoney"); tap("begin"); waitForHelp()
+        try app.performAccessibilityAudit()
+        photo("30-mac-guidance")
+        tap("pay"); waitForHelp()
+        try app.performAccessibilityAudit()
+    }
+    #endif
 
     #if os(iOS)
-    /// Apple's automated audit of everything it can check: contrast, hit
-    /// regions, clipped text, Dynamic Type, labels, and traits. It runs where
-    /// the screen opens and again after every half screen of scrolling, to the
-    /// end of every scrolling area.
-    ///
-    /// Half of a word cut off by an edge cannot be judged. A finding on an
-    /// element that is partly or fully scrolled out of view therefore counts
-    /// only against a stop where the whole element was in view and audited.
-    /// If there was no such stop, or the audit cannot name the element, the
-    /// finding fails the test. Nothing else is excused.
+    /// Audit the opening viewport and every half-screen of every scrolling
+    /// area. Help may have scrolled an area already, so first seek its top.
+    /// No issue is excused, including one near a viewport edge.
     private func audit(_ screen: String) throws {
-        // Judge the screen at rest, not halfway through a transition.
         Thread.sleep(forTimeInterval: 1.5)
-        var seenWhole: Set<String> = []
-        var deferred: [String: String] = [:]
-        try audit(screen, stop: 0, in: nil, seenWhole: &seenWhole, deferred: &deferred)
+        try auditPosition(screen, location: "opened")
         for index in 0..<app.scrollViews.count {
             let area = app.scrollViews.element(boundBy: index)
+            let limit = 40
+            var rewound = 0
+            while rewound < limit, try scroll(area, down: false) { rewound += 1 }
+            XCTAssertLessThan(rewound, limit, "never reached the top of \(screen)")
+            if rewound > 0 { try auditPosition(screen, location: "\(index)-top") }
             var stops = 0
-            while stops < 20, try scroll(area, down: true) {
+            while stops < limit, try scroll(area, down: true) {
                 stops += 1
-                try audit(screen, stop: stops, in: area, seenWhole: &seenWhole, deferred: &deferred)
+                try auditPosition(screen, location: "\(index)-\(stops)")
             }
-            XCTAssertLessThan(stops, 20, "never reached the end of \(screen)")
-            for _ in 0..<stops { _ = try scroll(area, down: false) }
+            XCTAssertLessThan(stops, limit, "never reached the end of \(screen)")
+            for _ in 0..<stops { if try scroll(area, down: false) == false { break } }
             print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
         }
-        for (element, finding) in deferred where !seenWhole.contains(element) {
-            XCTFail("[\(screen)] \(finding), and it was never fully in view")
-        }
     }
 
-    private func audit(_ screen: String, stop: Int, in area: XCUIElement?, seenWhole: inout Set<String>, deferred: inout [String: String]) throws {
-        // Everything inside a scrolling area, and whether all of it is in view.
-        // Elements are told apart by label and by position in the content, so
-        // that one of several equal labels cannot stand in for another.
-        var whole: Set<String> = []
-        var cut: [String: String] = [:]
-        for index in 0..<app.scrollViews.count {
-            let scrollView = app.scrollViews.element(boundBy: index)
-            let view = visiblePart(of: scrollView)
-            let tree = try scrollView.snapshot()
-            let contentTop = tree.children.first { !$0.label.contains("scroll bar") }?.frame.minY ?? 0
-            for e in descendants(of: tree) where !e.label.isEmpty {
-                let identity = "area \(index) " + place(e.label, e.frame.offsetBy(dx: 0, dy: -contentTop))
-                if view.insetBy(dx: -1, dy: -1).contains(e.frame) { whole.insert(identity) } else { cut[place(e.label, e.frame)] = identity }
-            }
-        }
+    private func auditPosition(_ screen: String, location: String) throws {
         var found = 0
-        var postponed: [String: String] = [:]
         try app.performAccessibilityAudit { issue in
-            let text = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
-            let finding = "\(issue.compactDescription) | \(issue.detailedDescription) | \(text)".replacingOccurrences(of: "\n", with: " ")
-            if let e = issue.element, let identity = cut[self.place(e.label, e.frame)] {
-                postponed[identity] = finding
-                print("AUDIT-CUT-OFF [\(screen) stop \(stop)] \(finding)")
-                return true
-            }
+            let element = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
+            let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
+                .replacingOccurrences(of: "\n", with: " ")
+            print("AUDIT [\(screen) \(location)] \(detail)")
             found += 1
-            print("AUDIT [\(screen) stop \(stop)] \(finding)")
             return false
         }
-        seenWhole.formUnion(whole)
-        deferred.merge(postponed) { old, _ in old }
-        if found > 0 { photo("audit-\(screen)-\(stop)") }
+        if found > 0 { photo("audit-\(screen)-\(location)") }
     }
 
-    private func place(_ label: String, _ f: CGRect) -> String { "\(label)|\(Int(f.minX.rounded()))|\(Int(f.minY.rounded()))" }
+    private func place(_ label: String, _ f: CGRect) -> String {
+        "\(label)|\(Int(f.minX.rounded()))|\(Int(f.minY.rounded()))"
+    }
 
     private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
         e.children.flatMap { [$0] + descendants(of: $0) }
@@ -235,7 +264,10 @@ final class AEGISUITests: XCTestCase {
     /// Drags by half the visible height without a fling. Returns whether anything moved.
     private func scroll(_ area: XCUIElement, down: Bool) throws -> Bool {
         let view = visiblePart(of: area)
-        guard view.height > 80 else { return false }
+        guard view.height > 80 else {
+            XCTFail("Cannot inspect scroll area with visible bounds \(view)")
+            return false
+        }
         func layout() throws -> [String] { try descendants(of: area.snapshot()).filter { !$0.label.isEmpty && !$0.label.contains("scroll bar") }.map { place($0.label, $0.frame) } }
         let before = try layout()
         let origin = app.coordinate(withNormalizedOffset: .zero)
@@ -248,7 +280,11 @@ final class AEGISUITests: XCTestCase {
 
     func testAuditRehearsal() throws {
         continueAfterFailure = true
+        XCUIDevice.shared.appearance = .light
+        XCUIDevice.shared.orientation = .portrait
         launch()
+        XCTAssertTrue(app.staticTexts["lightHome"].waitForExistence(timeout: 10))
+        XCTAssertLessThan(app.frame.width, app.frame.height, "expected portrait")
         try audit("home")
         tap("sendMoney"); try audit("introduction")
         tap("begin"); try audit("launcher")
@@ -256,7 +292,8 @@ final class AEGISUITests: XCTestCase {
         tap("pay"); waitForHelp(); try audit("list")
         tap("patel"); waitForHelp(); try audit("keypad")
         tap("key2"); tap("key5"); tap("next"); waitForHelp(); try audit("review")
-        tap("right"); waitForHelp(); tap("send"); try audit("summary")
+        tap("right"); waitForHelp(); try audit("confirmation")
+        tap("send"); try audit("summary")
         tap("done"); tap("progress"); try audit("independence")
         tap("explain"); try audit("independence-explained")
     }
@@ -275,6 +312,47 @@ final class AEGISUITests: XCTestCase {
         tap("drillCheck"); try audit("drill-feedback")
         goBack()
         tap("settings"); try audit("settings")
+    }
+
+    func testAuditRecoveryAndStopping() throws {
+        continueAfterFailure = true
+        launch()
+        tap("story"); tap("storyLook"); tap("showFirst"); waitForHelp()
+        tap("link")
+        XCTAssertTrue(text("note").contains("sender"))
+        try audit("story-correction")
+        tap("help"); waitForHelp()
+        XCTAssertEqual(text("assistanceStatus"), "Follow the pointer")
+        try audit("story-help-repeated")
+        tap("leave"); tap("finishStory")
+        tap("videoCall"); tap("begin"); tap("leave")
+        XCTAssertTrue(text("headline").contains("Stopping"))
+        try audit("stopped")
+        photo("31-stopped")
+    }
+
+    func testAuditMessageResultsAndEmptyProgress() throws {
+        continueAfterFailure = true
+        launch()
+        tap("progress")
+        XCTAssertTrue(text("emptyProgress").contains("separate"))
+        try audit("empty-progress")
+        goBack(); tap("checkMessage"); tap("look")
+        XCTAssertTrue(text("messageProblem").contains("first"))
+        try audit("missing-message")
+        tap("messageText"); app.typeText("See you on Sunday.")
+        tap("look")
+        XCTAssertTrue(text("noCues").contains("does not prove"))
+        try audit("no-cues")
+        photo("32-no-cues")
+        tap("clearMessage")
+        XCTAssertFalse(app.descendants(matching: .any)["noCues"].firstMatch.exists)
+        tap("messageText"); app.typeText("Final notice. Pay the $2 customs fee.")
+        tap("look")
+        XCTAssertTrue(app.staticTexts["Things to notice"].waitForExistence(timeout: 5))
+        try audit("message-cues")
+        tap("practiceMessage")
+        XCTAssertTrue(app.buttons["begin"].waitForExistence(timeout: 5))
     }
 
     /// Every step of every other rehearsal, with its demonstration. Each line
@@ -299,28 +377,34 @@ final class AEGISUITests: XCTestCase {
         }
     }
 
-    func testLargestTextStillWorks() {
+    func testLargestTextStillWorks() throws {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.staticTexts["largestHome"].waitForExistence(timeout: 10), "SwiftUI did not receive AX5")
         photo("20-largest-home")
         tap("sendMoney"); tap("begin"); waitForHelp(); photo("21-largest-phone")
         tap("pay"); waitForHelp(); photo("22-largest-list"); tap("patel"); waitForHelp(); photo("23-largest-keypad")
+        try audit("largest-keypad")
         tap("key2"); tap("key5"); tap("next"); waitForHelp(); tap("right"); waitForHelp(); tap("send")
         XCTAssertEqual(text("headline"), "You finished. Next time, help will wait a little longer.")
     }
 
-    func testDarkAppearance() {
+    func testDarkAppearance() throws {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
         launch()
+        XCTAssertTrue(app.staticTexts["darkHome"].waitForExistence(timeout: 10))
         photo("24-dark-home")
-        tap("deliveryMessage"); tap("begin"); photo("25-dark-message")
+        tap("deliveryMessage"); tap("begin"); waitForHelp(); photo("25-dark-message")
+        try audit("dark-message")
     }
 
-    func testLandscape() {
+    func testLandscape() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         launch()
-        tap("payBill"); tap("begin"); photo("26-landscape")
+        tap("payBill"); tap("begin"); waitForHelp(); photo("26-landscape")
+        XCTAssertGreaterThan(app.frame.width, app.frame.height, "expected landscape")
+        try audit("landscape-bill")
         tap("bills")
     }
     #endif

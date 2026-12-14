@@ -1,40 +1,48 @@
 name: Verify
-run-name: Verify on ${{ inputs.runner }}
-# Started by hand, because Mac minutes are expensive. While fixing something,
-# limit the run to the platforms and tests concerned. Finish with a full run.
+run-name: Verify ${{ inputs.runner }} | ${{ inputs.platforms }} | ${{ inputs.tests || 'all' }}
 on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: Any of engine, mac, iphone, ipad
+        description: Space-separated platform names
         default: engine mac iphone ipad
+        required: true
       tests:
-        description: UI tests to run, separated by spaces. Empty runs all
+        description: Space-separated XCTest methods. Leave blank for the full suite
         default: ''
       runner:
-        description: Only xcode-27 counts. The others have Xcode 26.6 and give early feedback when no Xcode 27 machine is free
+        description: Only Xcode 27 qualifies for release
         type: choice
         options: [xcode-27, macos-26-intel, macos-26]
         default: xcode-27
+      revision:
+        description: Optional full SHA, checked before building
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: verify-${{ inputs.runner }}
-  cancel-in-progress: true
+  group: native-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   apple:
+    if: inputs.revision == '' || inputs.revision == github.sha
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
-      - uses: actions/checkout@v4
-      - name: Verify
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the selected revision
         env:
           PLATFORMS: ${{ inputs.platforms }}
           TESTS: ${{ inputs.tests }}
+          RUNNER_LABEL: ${{ inputs.runner }}
+          EXPECTED_SHA: ${{ github.sha }}
         run: bash tools/verify.sh "$PLATFORMS" "$TESTS"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: evidence
+          name: apple-${{ github.sha }}-${{ github.run_attempt }}
           path: out
           retention-days: 14
+          if-no-files-found: error

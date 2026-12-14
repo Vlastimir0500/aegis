@@ -1,0 +1,22 @@
+
+PLANNING
+15 sessions in 3 weeks   activation  Model-based planne week 0.413 month 0.359 errors 0.092 planner-arm 0.000 ± 0.000
+15 sessions in 3 weeks   activation  Rotation           week 0.419 month 0.356 errors 0.080 planner-arm 0.003 ± 0.003
+15 sessions in 3 weeks   activation  Random             week 0.420 month 0.358 errors 0.085 planner-arm 0.001 ± 0.003
+15 sessions in 3 weeks   activation  Weakest first      week 0.405 month 0.342 errors 0.079 planner-arm 0.018 ± 0.003
+15 sessions in 3 weeks   activation  One at a time      week 0.419 month 0.357 errors 0.079 planner-arm 0.002 ± 0.003
+15 sessions in 3 weeks   logistic    Model-based planne week 0.341 month 0.287 errors 0.110 planner-arm 0.000 ± 0.000
+15 sessions in 3 weeks   logistic    Rotation           week 0.336 month 0.285 errors 0.092 planner-arm 0.002 ± 0.001
+15 sessions in 3 weeks   logistic    Random             week 0.340 month 0.287 errors 0.100 planner-arm 0.001 ± 0.001
+15 sessions in 3 weeks   logistic    Weakest first      week 0.329 month 0.281 errors 0.090 planner-arm 0.006 ± 0.001
+15 sessions in 3 weeks   logistic    One at a time      week 0.335 month 0.284 errors 0.095 planner-arm 0.003 ± 0.001
+6 sessions in 2 weeks    activation  Model-based planne week 0.312 month 0.276 errors 0.076 planner-arm 0.000 ± 0.000
+6 sessions in 2 weeks    activation  Rotation           week 0.285 month 0.254 errors 0.063 planner-arm 0.022 ± 0.001
+6 sessions in 2 weeks    activation  Random             week 0.287 month 0.256 errors 0.070 planner-arm 0.019 ± 0.002
+6 sessions in 2 weeks    activation  Weakest first      week 0.274 month 0.247 errors 0.065 planner-arm 0.029 ± 0.002
+6 sessions in 2 weeks    activation  One at a time      week 0.283 month 0.254 errors 0.064 planner-arm 0.022 ± 0.001
+6 sessions in 2 weeks    logistic    Model-based planne week 0.291 month 0.262 errors 0.080 planner-arm 0.000 ± 0.000
+6 sessions in 2 weeks    logistic    Rotation           week 0.285 month 0.259 errors 0.072 planner-arm 0.002 ± 0.000
+6 sessions in 2 weeks    logistic    Random             week 0.286 month 0.260 errors 0.078 planner-arm 0.002 ± 0.001
+6 sessions in 2 weeks    logistic    Weakest first      week 0.282 month 0.258 errors 0.075 planner-arm 0.004 ± 0.001
+6 sessions in 2 weeks    logistic    One at a time      week 0.285 month 0.259 errors 0.071 planner-arm 0.003 ± 0.000

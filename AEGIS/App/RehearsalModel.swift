@@ -11,8 +11,12 @@ final class RehearsalModel {
     private(set) var confirmations = 0
     private(set) var corrections = 0
 
-    var isActive = true
-    var voiceOverIsRunning = false
+    var isActive = true {
+        didSet { if !isActive { voice.stop() } }
+    }
+    var voiceOverIsRunning = false {
+        didSet { if voiceOverIsRunning { voice.stop() } }
+    }
 
     private let preferences: Preferences
     private let voice: Voice
@@ -48,11 +52,12 @@ final class RehearsalModel {
         announceGoal()
         var last = ContinuousClock.now
         while !Task.isCancelled, !session.isFinished {
-            try? await Task.sleep(for: .milliseconds(200))
+            do { try await Task.sleep(for: .milliseconds(200)) }
+            catch { return }
             let now = ContinuousClock.now
             let passed = Double((now - last).components.attoseconds) * 1e-18 + Double((now - last).components.seconds)
             last = now
-            guard isActive, !voice.isSpeaking else { continue }
+            guard !Task.isCancelled, isActive, !voice.isSpeaking else { continue }
             clock += min(passed, 0.5)
             // Publish only real changes, so the screen does not redraw on every tick.
             var next = session
@@ -82,8 +87,16 @@ final class RehearsalModel {
         }
     }
 
-    func type(_ digit: Int) { session.type(digit, clock) }
-    func erase() { session.erase(clock) }
+    func type(_ digit: Int) {
+        let previous = session.entry
+        session.type(digit, clock)
+        if previous != session.entry { note = nil }
+    }
+
+    func erase() {
+        session.erase(clock)
+        if !session.entryNeedsErasing { note = nil }
+    }
 
     func askForHelp() {
         session.requestHelp(clock)
@@ -108,6 +121,7 @@ final class RehearsalModel {
     private func announceGoal() { say(step.goal) }
 
     private func say(_ text: String, always: Bool = false) {
+        guard isActive else { return }
         if voiceOverIsRunning {
             // One voice at a time: VoiceOver speaks, AEGIS stays silent.
             AccessibilityNotification.Announcement(text).post()

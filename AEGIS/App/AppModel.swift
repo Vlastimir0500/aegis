@@ -36,21 +36,36 @@ final class AppModel {
 
     private let context: ModelContext?
     private var saved: SavedPractice?
+    private var canSave = false
+    private(set) var storageWarning: String?
+    /// Invalidates copies of the learner held by other open windows.
+    private(set) var erasureID = UUID()
 
     init(inMemory: Bool = false) {
-        let storage = ModelConfiguration(isStoredInMemoryOnly: inMemory)
-        // If storage is unavailable, practice still works; it is just not kept.
+        let storage = ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+        // If storage is unavailable, practice can continue in memory.
         let container = try? ModelContainer(for: SavedPractice.self, configurations: storage)
         context = container.map { ModelContext($0) }
         load()
     }
 
     private func load() {
-        guard let found = try? context?.fetch(FetchDescriptor<SavedPractice>()).first else { return }
-        saved = found
-        let decoder = JSONDecoder()
-        learner = (try? decoder.decode(Learner.self, from: found.learner)) ?? Learner()
-        preferences = (try? decoder.decode(Preferences.self, from: found.preferences)) ?? Preferences()
+        do {
+            guard let context else { throw CocoaError(.fileReadUnknown) }
+            if let found = try context.fetch(FetchDescriptor<SavedPractice>()).first {
+                let decoder = JSONDecoder()
+                // Decode both values before publishing either. A failed read
+                // must never replace previously saved practice with defaults.
+                let history = try decoder.decode(Learner.self, from: found.learner)
+                let choices = try decoder.decode(Preferences.self, from: found.preferences)
+                learner = history
+                preferences = choices
+                saved = found
+            }
+            canSave = true
+        } catch {
+            storageWarning = "Saved practice could not be opened. You can still practice, but changes will last only until you close AEGIS."
+        }
     }
 
     func keep(_ updated: Learner) {
@@ -59,26 +74,43 @@ final class AppModel {
     }
 
     func eraseEverything() {
-        learner = Learner()
-        if let saved { context?.delete(saved) }
-        saved = nil
-        preferences = Preferences()
-        save()
+        do {
+            guard let context else { throw CocoaError(.fileWriteUnknown) }
+            for record in try context.fetch(FetchDescriptor<SavedPractice>()) { context.delete(record) }
+            try context.save()
+            canSave = false
+            saved = nil
+            learner = Learner()
+            preferences = Preferences()
+            storageWarning = nil
+            canSave = true
+            erasureID = UUID()
+        } catch {
+            context?.rollback()
+            canSave = false
+            storageWarning = "AEGIS could not erase your practice. New changes will stay in memory only. Please try again."
+        }
     }
 
     private func save() {
-        guard let context else { return }
-        let encoder = JSONEncoder()
-        guard let l = try? encoder.encode(learner), let p = try? encoder.encode(preferences) else { return }
-        if let saved {
-            saved.learner = l
-            saved.preferences = p
-        } else {
-            let new = SavedPractice(learner: l, preferences: p)
-            context.insert(new)
-            saved = new
+        guard canSave, let context else { return }
+        do {
+            let encoder = JSONEncoder()
+            let l = try encoder.encode(learner)
+            let p = try encoder.encode(preferences)
+            if let saved {
+                saved.learner = l
+                saved.preferences = p
+            } else {
+                let new = SavedPractice(learner: l, preferences: p)
+                context.insert(new)
+                saved = new
+            }
+            try context.save()
+            storageWarning = nil
+        } catch {
+            storageWarning = "AEGIS could not save your latest changes. You can keep practicing, but they may be lost when you close the app."
         }
-        try? context.save()
     }
 
     var sizeSuggestion: TargetSize? {

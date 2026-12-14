@@ -25,23 +25,31 @@ struct RehearsalView: View {
     var body: some View {
         GeometryReader { space in
             let sideBySide = space.size.width >= 760 && !typeSize.isAccessibilitySize
+            let needsOneScroll = typeSize >= .xxLarge || space.size.height < 700
             Group {
                 if sideBySide {
                     HStack(alignment: .top, spacing: 32) {
-                        ScrollView { VStack(spacing: 16) { guide; leaveButton } }.frame(maxWidth: 400)
+                        ScrollView { VStack(spacing: 16) { guide; leaveButton } }
+                            .solidEdges()
+                            .frame(maxWidth: 400)
+                            .id(model.session.stepIndex)
                         phoneScroll(withLeave: false).frame(maxWidth: 440)
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity)
-                } else if typeSize.isAccessibilitySize {
-                    // With very large text everything scrolls together, so that
-                    // neither half is squeezed into an unreadable strip.
+                } else if needsOneScroll {
+                    // Large text or a short window can leave no room for the
+                    // phone under a pinned guide. Keep both reachable.
                     ScrollViewReader { proxy in
                         ScrollView {
-                            VStack(spacing: 16) { guide; phone; leaveButton }.padding(16)
+                            VStack(spacing: 16) { guide.id("guide"); phone; leaveButton }.padding(16)
                         }
                         .solidEdges()
-                        .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
+                        .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
+                        .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
+                        .onChange(of: model.helpTarget) { _, id in
+                            if model.note == nil { scroll(proxy, to: id) }
+                        }
                     }
                 } else {
                     VStack(spacing: 8) {
@@ -58,6 +66,7 @@ struct RehearsalView: View {
         .sensoryFeedback(.success, trigger: model.confirmations)
         .sensoryFeedback(.impact(weight: .light), trigger: model.corrections)
         .task {
+            model.isActive = scenePhase == .active
             model.voiceOverIsRunning = voiceOver
             await model.run()
         }
@@ -82,26 +91,32 @@ struct RehearsalView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 16) {
-                    phone
+                    phone.id("phoneTop")
                     if withLeave { leaveButton }
                 }
                 .padding(4)
             }
                 .scrollBounceBehavior(.basedOnSize)
                 .solidEdges()
+                .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
                 .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
         }
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
-        guard let id else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id) }
+    private func scroll(_ proxy: ScrollViewProxy, to id: String?, anchor: UnitPoint? = nil) {
+        // VoiceOver follows focus. Do not move the page underneath it.
+        guard !voiceOver, let id else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id, anchor: anchor) }
     }
 
     private var status: some View {
-        HStack(alignment: .firstTextBaseline) {
-            HelpMarks(level: model.session.plan.level).accessibilityHidden(true)
-            Text(model.session.plan.level.promise).fixedSize(horizontal: false, vertical: true)
+        let delivered = model.session.delivered
+        let level = delivered == .independent ? model.session.plan.level : delivered
+        return HStack(alignment: .firstTextBaseline) {
+            HelpMarks(level: level).accessibilityHidden(true)
+            Text(delivered == .independent ? level.promise : level.inUse)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("assistanceStatus")
         }
         .font(.subheadline)
         .foregroundStyle(Color.quietInk)
@@ -127,13 +142,16 @@ struct RehearsalView: View {
             Text(model.step.goal)
                 .font(.title3.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($goalIsFocused)
                 .accessibilityIdentifier("goal")
             if let note = model.note {
                 Label(note, systemImage: "arrow.uturn.backward")
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(note)
                     .accessibilityIdentifier("note")
+                    .id("feedback")
             } else if model.showsHint {
                 Label(model.step.hint, systemImage: "quote.bubble")
                     .font(.body)
@@ -165,7 +183,7 @@ struct RehearsalFlow: View {
     @State private var voice = Voice()
     @State private var model: RehearsalModel?
     @State private var result: RehearsalSession?
-    @State private var isNewLook = false
+    @State private var erasureID: UUID?
 
     var body: some View {
         Group {
@@ -173,6 +191,7 @@ struct RehearsalFlow: View {
                 SummaryView(session: result, again: { self.result = nil; self.model = nil }, done: { dismiss() })
             } else if let model {
                 RehearsalView(model: model) { session in
+                    guard erasureID == app.erasureID else { return }
                     app.keep(session.learner)
                     result = session
                 }
@@ -187,7 +206,9 @@ struct RehearsalFlow: View {
         .onDisappear {
             voice.stop()
             // Leaving with the back button keeps what was already practiced.
-            if let model, result == nil, !model.session.records.isEmpty {
+            // A different window may have erased all practice while this
+            // rehearsal held a copy. Never write the old history back.
+            if let model, result == nil, erasureID == app.erasureID, !model.session.records.isEmpty {
                 model.stop()
                 app.keep(model.session.learner)
             }
@@ -202,8 +223,8 @@ struct RehearsalFlow: View {
         let practiced = app.learner.practiced[scenario] ?? []
         return Page {
             Image(systemName: scenario.symbol).font(.system(size: 52)).foregroundStyle(Color.aegis).accessibilityHidden(true)
-            Text(rehearsal.introduction).font(.title2.weight(.semibold))
-            Text("Everything here is pretend. No money moves, no messages are sent, and nothing you tap can cause harm.")
+            Text(rehearsal.introduction).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text("This is a practice phone. No money moves and no messages are sent. You can stop or ask for help at any step.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
             if !practiced.isEmpty, !practiced.contains(variation) {
@@ -211,6 +232,7 @@ struct RehearsalFlow: View {
                     .font(.title3)
             }
             Button("Begin") {
+                erasureID = app.erasureID
                 model = RehearsalModel(scenario, variation: variation, learner: app.learner, preferences: app.preferences, voice: voice)
             }
             .buttonStyle(MainButtonStyle())
@@ -222,6 +244,7 @@ struct RehearsalFlow: View {
 /// What the person did, in words first. Numbers stay on the progress page.
 struct SummaryView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let session: RehearsalSession
     let again: () -> Void
     let done: () -> Void
@@ -232,7 +255,12 @@ struct SummaryView: View {
         let total = session.rehearsal.steps.count
         if session.outcome == .stopped { return "Stopping is fine. It will be here when you want it." }
         if alone == total { return "You did every step on your own." }
-        if alone == 0 { return "You finished. Next time, help will wait a little longer." }
+        if alone == 0 {
+            if session.records.contains(where: { $0.errors > 0 }) {
+                return "You finished with help. You can try again whenever you like."
+            }
+            return "You finished. Next time, help will wait a little longer."
+        }
         return "You did \(alone) of \(total) steps on your own."
     }
 
@@ -242,16 +270,22 @@ struct SummaryView: View {
             if session.outcome == .completed {
                 Text(session.rehearsal.closing).font(.title3)
             }
-            Card {
-                Text("How each step went").font(.headline)
-                ForEach(Array(session.rehearsal.steps.enumerated()), id: \.offset) { i, step in
-                    if i < session.records.count, session.records[i].finished {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(step.skill.ability).font(.body)
-                            Spacer(minLength: 12)
-                            Text(session.records[i].help.shortName).font(.body.weight(.medium)).foregroundStyle(Color.quietInk)
+            if let warning = app.storageWarning { Label(warning, systemImage: "exclamationmark.circle") }
+            if session.records.contains(where: \.finished) {
+                Card {
+                    Text("How each step went").font(.headline).accessibilityAddTraits(.isHeader)
+                    ForEach(Array(session.rehearsal.steps.enumerated()), id: \.offset) { i, step in
+                        if i < session.records.count, session.records[i].finished {
+                            let layout = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                            layout {
+                                Text(step.skill.ability).font(.body)
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
+                                Text(session.records[i].help.shortName).font(.body.weight(.medium)).foregroundStyle(Color.quietInk)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -269,7 +303,7 @@ struct SummaryView: View {
             }
             if let size = app.sizeSuggestion { SizeQuestion(size: size) }
             VStack(spacing: 12) {
-                Button("Practice again", action: again).buttonStyle(MainButtonStyle())
+                Button("Practice again", action: again).buttonStyle(MainButtonStyle()).accessibilityIdentifier("again")
                 Button("Done", action: done).buttonStyle(QuietButtonStyle()).accessibilityIdentifier("done")
             }
         }
@@ -280,13 +314,15 @@ struct SummaryView: View {
 /// that controls never move while someone is learning them.
 private struct SizeQuestion: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let size: TargetSize
 
     var body: some View {
         Card {
             Text("Would larger buttons be more comfortable?").font(.title3.weight(.semibold))
-            Text("Your touches spread a little wider than the buttons. You can change this at any time in Settings.").font(.body)
-            HStack(spacing: 12) {
+            Text("Some taps landed close to the edge. You can change this at any time in Settings.").font(.body)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Button("Yes, larger") { app.preferences.targetSize = size }
                 Button("Keep as is") { app.preferences.declinedSizes.insert(size) }
             }

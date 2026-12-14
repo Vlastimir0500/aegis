@@ -1,47 +1,47 @@
-# Accessibility report
+# Accessibility evidence and review plan
 
-Results of the last full run are in `docs/results/verification.json`.
+**Release status remains open until the exact candidate passes native verification.** The counts here describe the test source. Check the corresponding run, test logs and screenshots before recording results. A source scan cannot demonstrate that the interface works with VoiceOver or that rendered text fits.
 
-## Design
+## Evidence from an earlier build
 
-| Need | What AEGIS does |
-|---|---|
-| Low vision | All text follows the system text size, up to the largest accessibility size. At those sizes layouts change from columns to rows, and the guidance and practice phone scroll together |
-| Contrast | 15 color pairings, each in light, dark, and both high-contrast modes, are checked by `tools/contrast.py`. Text has at least 4.5:1 and outlines at least 3:1. Nothing is faded, even during a demonstration |
-| Blindness | Labels, headings, and states for VoiceOver. Focus moves to each new goal. Help is announced, and the control it suggests carries a hint. AEGIS stays silent so that two voices never overlap |
-| Tremor or limited reach | Controls are at least 60 points high, or 76 or 92 by choice. No drags, long presses, or double taps are needed |
-| Reduced motion | Screens change without animation. Demonstrations use a still pointer |
-| Deafness | Everything spoken is also written |
-| Memory and attention | One goal at a time, always visible, and repeatable |
-| Pace | No countdowns. Waiting is never counted against anyone |
-| Color blindness | Help is shown by outline, pointer, and words, never by color alone |
+The [targeted iPhone run on 5e6cc2b](https://github.com/Vlastimir0500/aegis/actions/runs/49302855100) recorded 16 failures in Xcode 27.1. Five involved hit areas, ten involved clipping, and one involved contrast. The audit could not identify the affected elements. Removing the status area in a diagnostic build left a clipping finding. Removing the count left a hit-area finding. These observations implicated the shared guide. They did not identify the cause of every failure.
 
-## Automated audit
+The review screenshot in that run showed a partly visible Cancel row. That image alone cannot establish the cause of the contrast finding. All three categories require a clean rerun. The code now separates the step count when space is limited, treats the dots as decoration next to a written status, and retains full contrast during presses. A candidate fix is a reason to retest.
 
-`AEGISUITests` runs Apple's accessibility audit on 36 screens, on iPhone and iPad. They include every step of the first version of all five rehearsals. It covers contrast, hit regions, clipped text, text scaling, labels, and traits. Any finding on any screen fails the run, and none is filtered out. Each screen is judged after it settles, not during a transition. The audit runs where the screen opens and again after every half screen of scrolling, to the end.
+## Automated coverage
 
-A word cut in half by the edge of a scrolling area cannot be judged, so a finding there is deferred. It is dropped only if the same element, at the same place in the content, was also audited while fully in view. Otherwise the test fails.
+[Apple’s audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) runs with all supported categories. Every reported issue fails, including issues without an identified element and findings near a scroll boundary. The suite has no dismissal list. iOS records the opening viewport, seeks the top of each scroll view, then audits after half-height drags until observed positions stop changing. It fails when the scan reaches its limit or a region is too small to examine. Scroll detection relies on the accessibility tree, so the end of a scan still needs visual corroboration.
 
-A separate test completes a whole payment at the largest text size.
+The test suite defines **47 iOS audit checkpoints** for each simulator family. Some checkpoints revisit a layout at a different moment. The count does not imply 47 distinct views or a pass. The two launcher checks can see the same state on a slow simulator.
 
-### What the first audits found
+| iOS test group | Checkpoints | What is exercised |
+|---|---:|---|
+| Rehearsal | 11 | Light portrait home, payment introduction, launcher twice, people, keypad, review, final confirmation, summary, progress and explanation |
+| Other rehearsals | 18 | Every first-layout step of delivery (5), video (5), bill payment (5) and unfamiliar prompt (3) with help |
+| Story and messages | 8 | Story opening, cues, break and early finale, message entry, drill, drill feedback and settings |
+| Recovery | 3 | Correction, repeated help and stopped rehearsal |
+| Message results and empty progress | 4 | Empty progress, missing text, no familiar cues, pressure cues |
+| Display configurations | 3 | Largest accessibility keypad, dark delivery message and landscape bill launcher |
 
-| Finding | Cause | Fix |
+The largest-text test checks SwiftUI received accessibility size 5 before completing a payment. Appearance and orientation tests check the active configuration. On Mac, a separate [native audit](https://developer.apple.com/documentation/xcuiautomation/xcuiapplication/performaccessibilityaudit(for:_:)) covers the opening views of Home, Settings, the demonstrated payment launcher and the payee list. It does not sweep all Mac scroll positions.
+
+Nine interaction tests run on all platforms. They include both story outcomes, separation of the story from personal progress, assisted and independent payments, correcting an amount, returning after leaving, stopping, message review and the eight-item drill. Named attachments are evidence for the specific run that produced them. UI tests use in-memory data and disable automatic narration.
+
+## Design review
+
+| Need | Implementation | Check on Apple hardware |
 |---|---|---|
-| Low contrast on many practice controls | Demonstrations faded the other controls | Nothing is faded |
-| Low contrast on "Help me" | It was disabled, and so grayed, at full help | Always available. It repeats the help |
-| Small target, fixed text size, low contrast | "Stop for now" was a toolbar item | A full-size button in the page |
-| Small target | The three help dots were an element of their own, 12 points tall. Found by removing one part of the screen at a time | The dots are decoration, and the words beside them carry the meaning |
-| Clipped text | The status line and step count shared one row at every text size | Two rows when one does not fit |
-| Low contrast on a choice at the bottom edge | The last choice was cut in half by the edge of the screen | Tighter spacing, so every choice is visible at once on a standard iPhone |
-| Low contrast under the bars | Pages showed through, blurred | The bars are solid |
-| Found by eye in the screenshots | The demonstration pointer crossed other controls, and was missing with Reduce Motion | It appears at its target, moving or still |
+| Large text and short windows | Semantic fonts, stacking rows, a single scrolling rehearsal when needed and persistent keypad anchors | Inspect long names, amounts, warnings, summary rows, four-phone trail and ring in narrow windows |
+| Contrast | Light, dark and increased-contrast asset variants. Pressed controls gain outlines. The contrast script checks catalog pairs | Inspect actual rendered controls, navigation bars, focus, the pointer and disabled screenshot picker |
+| VoiceOver | Step headings, announced help, target hints, spoken descriptions of the trail and focused results. The app stops synthesized speech when VoiceOver starts | Verify reading order, announcements, interrupted speech and correction recovery with hints on and off |
+| Motor access | Custom practice controls have a 60, 76 or 92 point minimum height. Optional suggestions occur between tasks. System navigation follows platform sizing | Measure width and height, reachability, keyboard focus and unintended touches |
+| Motion | The pointer remains still and step and ring animations are disabled with Reduce Motion | Toggle Reduce Motion mid-session and repeat the story |
+| Pace and comprehension | Help may be requested again. Guidance is written as well as spoken. Actual and planned assistance are distinguished | Try pauses, changed speech speed, audio interruption, leaving and returning |
 
-The icon-only repeat button was also given words. Segmented pickers and a slider, whose text does not grow, became full-size rows.
+## Remaining manual matrix
 
-## Not yet checked
-
-- Use by people who rely on VoiceOver, Voice Control, Switch Control, or Full Keyboard Access. An audit finds missing labels. It cannot tell whether a task makes sense by ear.
-- Physical devices, including haptics and speech.
-- An automated audit of the Mac version. Its behavior is tested, but the audit runs on iPhone and iPad only.
-- The navigation bar title and back button are drawn by the system, which limits how far they grow.
+1. On iPhone and iPad, repeat each rehearsal at default and maximum text, portrait and landscape, light and dark, then with Increase Contrast and Reduce Motion. Include iPad compact multitasking widths and Mac window resizing. Inspect every scroll edge and partially visible control. Check all alternate flow steps, mismatched reviews and similar names.
+2. Try the four assistance levels, the quiet offer, a correction, erasing and retyping an amount, stopping before and after a step, repeating, and each larger-button choice. Confirm no pointer obscures a word and no new step leaves its instructions offscreen.
+3. Test all story branches, including skipping before practice. Inspect empty progress, practiced, new-layout and delayed progress, each explanation, all settings, erase confirmation and cancellation, storage failure and relaunch. On Mac, begin a rehearsal in a second window before erasing. Confirm both windows return home and leaving the older rehearsal cannot restore cleared data.
+4. Use fictional input only. Check empty, short, long, non-English and cue-bearing text, screenshot cancellation, disabled reading state, failed recognition, successful recognition, edits during reading and Clear. Exercise both drill responses, both cue outcomes and completion.
+5. Repeat with VoiceOver, Voice Control, Switch Control and Full Keyboard Access. Check speech and haptics on physical hardware. Record commit, OS, device, orientation, text size, assistive settings, reproduction steps, findings and follow-up evidence. User research with older adults is still needed.

@@ -11,19 +11,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Test, compile with strict concurrency and run simulations
-        run: |
-          mkdir -p build/portable
-          swift --version
-          swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
-          swift build -c release -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
-          .build/release/aegis-bench planner | tee build/portable/planner.txt
-          .build/release/aegis-bench build/portable/benchmark.json
-        shell: bash
-      - uses: actions/upload-artifact@v4
+        run: python3 tools/local.py
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: portable-${{ github.sha }}-${{ github.run_attempt }}

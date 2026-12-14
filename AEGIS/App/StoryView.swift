@@ -50,8 +50,10 @@ struct StoryView: View {
 
     private var message: some View {
         Page {
-            Text("Asha is 71. She taught chemistry for thirty years.").font(.largeTitle.bold())
-            Text("When a message like this arrives, she sends it to her grandson and waits for him to tell her what to do. She would rather not have to ask.")
+            Text("Does Asha owe a delivery fee?")
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text("Asha, 71, taught chemistry for thirty years. She usually asks her grandson to check messages like this. Today she wants to check for herself.")
                 .font(.title3)
             VStack(alignment: .leading, spacing: 6) {
                 Text(Story.message.sender).font(.headline).foregroundStyle(Color.quietInk)
@@ -72,9 +74,11 @@ struct StoryView: View {
         Page {
             Text("Things to notice").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             CueList(cues: cues)
-            Text("AEGIS cannot know who sent this. Asha can find out, by checking in a way she chooses.")
+            Text("The message alone cannot tell Asha who sent it. She can check the fee by a route she chooses.")
                 .font(.title3)
-            Text("Take her place. How would you like to begin?").font(.title3.weight(.semibold))
+            Text("Try it on four pretend phones. You can ask for help or stop at any time.")
+                .font(.title3)
+            Text("How would you like to begin?").font(.title3.weight(.semibold))
             VStack(spacing: 12) {
                 Button("Let me try first") { opening = .letMeTryFirst; start(0) }
                     .buttonStyle(MainButtonStyle())
@@ -98,7 +102,7 @@ struct StoryView: View {
         phase = run + 1 < Story.variations.count ? .between(run) : .finale
     }
 
-    /// What the engine would plan now for the next phone.
+    /// Separate the help that was ready from the help actually used.
     private func between(_ run: Int) -> some View {
         let last = learner.records.last
         let alone = last?.stepsAlone ?? 0, total = last?.steps.count ?? 0
@@ -106,9 +110,11 @@ struct StoryView: View {
             Text(alone == total ? "You did that on your own." : alone == 0 ? "You found the way." : "\(alone) of \(total) steps were all yours.")
                 .font(.largeTitle.bold())
                 .accessibilityAddTraits(.isHeader)
-            Text("Here is a phone you have not seen. Different company, different words, different places. The same idea still works.")
+            Text("The app says no fee is due. You opened it yourself and checked the order there.")
                 .font(.title3)
             HelpTrail(runs: trail)
+            Text("Next, try the same check with a different layout. The buttons will move, but the idea still works.")
+                .font(.title3)
             Button("Next phone") { start(run + 1) }
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("nextPhone")
@@ -122,23 +128,30 @@ struct StoryView: View {
         let quiet = finished && trail.last?.allSatisfy { $0 == .independent } == true && last?.stepsAlone == last?.steps.count
         return Page {
             Text(quiet ? "That phone was new to you, and you needed nothing from me."
-                 : finished ? "Help stayed close, because it was still useful. It will step back when you are ready."
+                 : finished ? "Help stayed available. You decide when to ask for it."
                  : "The best help is the help you no longer need.")
                 .font(.largeTitle.bold())
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("finale")
-            if !trail.isEmpty { HelpTrail(runs: trail) }
-            if !learner.records.isEmpty {
-                IndexCard(summary: learner.independence())
+            if let last {
+                Text("On your last phone, you did \(last.stepsAlone) of \(last.steps.count) steps without help.")
+                    .font(.title3)
+                    .accessibilityIdentifier("storyAlone")
+                HelpTrail(runs: trail)
+                Text("This story keeps your practice separate. It will leave your progress page unchanged.")
+                    .font(.body)
+                    .foregroundStyle(Color.quietInk)
             }
             Card {
-                Text("What just happened").font(.headline)
-                Text("AEGIS estimated, for each skill, whether you knew this screen or understood the idea. Only a screen you had never seen can tell the two apart, so every phone was different.")
-                Text("It never counted slowness against you, and asking for help was not a mistake.")
-                Text("Everything ran on this device.")
+                Text("A habit to keep").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Pause. Open the company’s app yourself. Compare what it says with the message.")
+                Text("You can do the same with a bill or a bank notice.")
             }
-            .font(.body)
-            Text("Next time, Asha checks for herself.").font(.title2.weight(.semibold))
+            .font(.title3)
+            if !trail.isEmpty {
+                Text("AEGIS adjusted help for each step on this device. A new layout gives a clue about whether the idea carries over. Your pace never counted against you.")
+                    .font(.body)
+            }
             Button("Finish") { dismiss() }.buttonStyle(MainButtonStyle()).accessibilityIdentifier("finishStory")
         }
     }
@@ -150,21 +163,32 @@ struct HelpTrail: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout = typeSize >= .xLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
         Card {
-            Text("Help planned for each step").font(.headline)
+            Text("Help at the start of each step").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Fewer filled dots mean less help planned. The rows show choosing a route, opening the app and checking the fee.")
+                .font(.body)
+                .foregroundStyle(Color.quietInk)
             layout {
                 ForEach(Array(runs.enumerated()), id: \.offset) { i, levels in
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Phone \(i + 1)").font(.subheadline).foregroundStyle(Color.quietInk)
-                        ForEach(Array(levels.enumerated()), id: \.offset) { _, level in HelpMarks(level: level, size: 14) }
+                        ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
+                            HelpMarks(level: level, size: 12).accessibilityHidden(true)
+                        }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Phone \(i + 1)")
-                    .accessibilityValue(levels.map(\.shortName).joined(separator: ", "))
+                    .accessibilityValue(describe(levels))
                 }
             }
         }
+    }
+
+    private func describe(_ levels: [AssistanceLevel]) -> String {
+        zip(["Choose a route", "Open the app", "Check the fee"], levels)
+            .map { "\($0.0), \($0.1.shortName)" }
+            .joined(separator: ". ")
     }
 }

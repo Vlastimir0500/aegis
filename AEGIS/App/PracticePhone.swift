@@ -15,6 +15,7 @@ struct PracticePhone: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.targetHeight) private var height
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var session: RehearsalSession { model.session }
     private var step: Step { session.step }
@@ -61,9 +62,13 @@ struct PracticePhone: View {
         switch step.kind {
         case .launcher:
             heading
-            let columns = typeSize.isAccessibilitySize ? 1 : 2
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
-                ForEach(step.controls) { tile($0) }
+            if typeSize.isAccessibilitySize {
+                // Keep every anchor available even before it has scrolled into view.
+                VStack(spacing: 12) { ForEach(step.controls) { tile($0) } }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                    ForEach(step.controls) { tile($0) }
+                }
             }
         case .list:
             heading
@@ -101,7 +106,7 @@ struct PracticePhone: View {
             ForEach(step.controls) { c in
                 button(c.id) {
                     HStack(spacing: 14) {
-                        if let symbol = c.symbol {
+                        if let symbol = c.symbol, !typeSize.isAccessibilitySize {
                             Image(systemName: symbol).font(.title2).foregroundStyle(tint).accessibilityHidden(true)
                         }
                         VStack(alignment: .leading, spacing: 2) {
@@ -172,18 +177,26 @@ struct PracticePhone: View {
         VStack(spacing: 10) {
             Text(session.entry.isEmpty ? "$0" : "$\(session.entry)")
                 .font(.system(.largeTitle, design: .rounded).bold())
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .identity : .numericText())
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Amount")
+                .accessibilityIdentifier("amountEntered")
                 .accessibilityValue(session.entry.isEmpty ? "$0" : "$\(session.entry)")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                ForEach(1..<10) { key($0) }
-                Color.clear.frame(height: 1).accessibilityHidden(true)
-                key(0)
-                button("erase", measuresTouch: true, action: model.erase) {
-                    keyFace(Image(systemName: "delete.backward"))
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(0..<3) { row in
+                    GridRow {
+                        ForEach(1..<4) { column in key(row * 3 + column) }
+                    }
                 }
-                .accessibilityLabel("Erase")
+                GridRow {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                    key(0)
+                    button("erase", measuresTouch: true, action: model.erase) {
+                        keyFace(Image(systemName: "delete.backward").resizable().scaledToFit()
+                            .frame(maxWidth: 42, maxHeight: 40))
+                    }
+                    .accessibilityLabel("Erase last digit")
+                }
             }
             if let next = step.controls.first {
                 button(next.id) {
@@ -226,8 +239,11 @@ struct PracticePhone: View {
 private struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .overlay {
+                if configuration.isPressed {
+                    RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line, lineWidth: 3)
+                }
+            }
     }
 }
 
@@ -272,7 +288,8 @@ struct FactsTable: View {
                 layout {
                     Text(fact.label).font(.body).foregroundStyle(Color.quietInk)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
-                    Text(fact.value).font(.title3.weight(.semibold)).multilineTextAlignment(.trailing)
+                    Text(fact.value).font(.title3.weight(.semibold))
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)

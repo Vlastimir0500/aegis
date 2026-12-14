@@ -10,8 +10,9 @@ import subprocess
 import sys
 
 device = sys.argv[1]
-bundle = pathlib.Path(f"build/results/{device}.xcresult")
-raw = pathlib.Path(f"build/raw-{device}")
+results = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path("build/results")
+bundle = results / f"{device}.xcresult"
+raw = results / f"raw-{device}"
 out = pathlib.Path(f"out/{device}")
 
 if not bundle.exists():
@@ -27,6 +28,6 @@ for test in json.loads((raw / "manifest.json").read_text()):
             continue  # skips screen recordings and automatic screenshots
         short = re.sub(r"_\d+_[0-9A-Fa-f-]{36}.*", "", name)
         subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "-Z", "1500",
-                        raw / a["exportedFileName"], "--out", out / f"{short}.jpg"], stdout=subprocess.DEVNULL)
+                        raw / a["exportedFileName"], "--out", out / f"{short}.jpg"], check=True, stdout=subprocess.DEVNULL)
         count += 1
 print(f"exported {count} screenshots for {device}")

@@ -1,60 +1,40 @@
-# Submission guide
+# Swift Student Challenge 2027
 
-## Read this first
+**Hold the submission.** The project history credits AI tools with the implementation, interface, tests and substantial research and documentation. The owner's brief and product decisions are recorded separately in [AI use](AI_USE.md). A passing build or a full disclosure cannot establish student authorship.
 
-**As it stands, this project should not be submitted to the Swift Student Challenge.**
+## Who should enter
 
-The 2027 terms say the app "must be created entirely by you as an individual". AI tools may assist "with specific tasks", must be "fully disclosed", and entrants must show "significant individual contributions and technical understanding". An app "not built by you" can be disqualified. Here an AI tool wrote all the code (`AI_USE.md`). Disclosing that is honest, but it does not satisfy the rule.
+Apple requires an individual creator. It allows disclosed AI assistance for specific tasks and expects substantial personal contributions and technical understanding. The student must write every required essay answer. Apple may disqualify an entry the student did not build. Those conditions make the documented authorship of this version a serious obstacle. Apple makes the eligibility decision. See the [2027 terms](https://developer.apple.com/swift-student-challenge/policy/), checked 14 December 2026.
 
-Ways forward, best first:
+For a student entry, use this project as a reference and build an original version yourself. A manageable scope is one delivery rehearsal with movable controls and a simple rule for withdrawing help. Keep a working history of design decisions, code, experiments, credits and every AI-assisted task. If uncertain, seek guidance from Apple before submitting. Keep the engineering prototype available for learning with its authorship intact.
 
-1. **Build your own version.** Use this repository as a worked reference. Choose a smaller scope, such as one scenario, three help levels, and one skill estimate, and write it yourself. Ask AI about specific problems and log each use.
-2. **Ask Apple** through the contact on the challenge page whether a particular way of working is acceptable, before investing in it.
-3. **Use this app elsewhere**, for example as an open project or a portfolio piece, with its AI authorship stated.
+## Three minutes with Asha
 
-## If you build your own version
+This is a rehearsal plan. The times are targets until measured on Apple devices. Asha is a fictional retired teacher. No real message, login or payment is needed.
 
-You should be able to explain, without notes:
+| Elapsed | In the app | What to notice |
+|---|---|---|
+| 0:00–0:25 | Open **Asha’s message** and read the parcel fee request. | Asha usually asks her grandson. What could she check herself? |
+| 0:25–0:45 | Tap **Look at it together**, then **Let me try first**. | Notice the pressure to act. The app cannot tell who sent a message. |
+| 0:45–1:20 | Pause once for a cue, then choose a route you control, open the fictional parcel app and check order 7714. | Compare the fee request with the order details. Help remains available on request. |
+| 1:20–2:10 | Use **Next phone** twice. Find the same three actions even when words and positions change. | Try without help if comfortable. Compare the planned help between runs. |
+| 2:10–2:40 | Try the final combination of positions, wording and colors. | Familiar elements recur. The task is to use the same idea in a different arrangement. |
+| 2:40–3:00 | Read the final result and tap **Finish**. | Compare the actual unaided steps with the help the engine planned. |
 
-- why a success after a demonstration tells you almost nothing
-- why repeating one screen cannot show understanding
-- why help needs different thresholds for leaving and returning
-- why the app never says a message is safe
+Run it a second time with **Show me first** or ask for help. The outcome should follow the interaction. The story starts with a fresh learner and stays separate from saved practice. There is no countdown or guaranteed fade. Completing the exercise offers evidence within the rehearsal only. It cannot establish real-world independence or protection from fraud.
 
-## Checklist from the 2027 terms
+## Submission checklist for an eligible project
 
-- [ ] Eligibility and proof of enrollment
-- [ ] Opens and runs in Xcode 27 or Swift Playground 4.7 or later
-- [ ] ZIP of 500 MB or less, app project only
-- [ ] Works with no network
-- [ ] Can be experienced within three minutes
-- [ ] English
-- [ ] AI use fully disclosed
-- [ ] Credits for anything not yours
-- [ ] Submitted 8 to 28 February 2027, before 11:59 pm PST
+The [Challenge page](https://developer.apple.com/swift-student-challenge/) gives the 8–28 February 2027 window. The [terms](https://developer.apple.com/swift-student-challenge/policy/) set the deadline at 11:59 p.m. PST on 28 February. Check both pages again before entering.
 
-Read the current terms again before submitting.
+- [ ] Check [age, educational status, employment and award limits](https://developer.apple.com/swift-student-challenge/eligibility/) and the exclusions in the terms. A free Apple developer registration is sufficient.
+- [ ] Provide current enrollment evidence showing your name, school or organization, and valid dates. Apple accepts PDF, PNG or JPEG in any language. Provide the dean’s or principal’s contact information in the form. Keep these documents out of the app ZIP and source repository.
+- [ ] Submit one Xcode app or Swift Playground app playground. All Apple platforms are eligible in 2027. For AEGIS the app opens from `AEGIS.xcodeproj`. The standalone Swift package is for engine tests and cannot be the entry.
+- [ ] Build and run with Xcode 27 or later, or Swift Playground 4.7 or later for a playground. Verify the exact extracted project offline with all resources included, in English, within three minutes. The ZIP limit is 500 MB.
+- [ ] Ensure no required sign-in and no tracking of judges. Confirm the submission is original and materially different from any past entry.
+- [ ] Respect licenses, credit third-party material, explain its purpose, fully disclose AI use and write the required responses personally.
+- [ ] Complete the [official submission form](https://developer.apple.com/swift-student-challenge/apply) before the deadline. Apple's terms treat submissions as nonconfidential.
 
-## Written answers
+## Evidence to keep separate
 
-The terms require answers "written by you", so none are drafted here. Questions that may help you write them:
-
-- Who did you watch struggle with a phone? What exactly happened?
-- What did you believe at first that turned out to be wrong?
-- Which decision would you defend to someone who disagreed?
-- What did you build yourself, and what did you get help with?
-
-Facts you may check and use are in `BENCHMARKS.md` and `RESEARCH_AUDIT.md`. Do not claim that AEGIS has been tested with people, prevents fraud, or improves health.
-
-## A three-minute path through the app
-
-| Time | On screen |
-|---|---|
-| 0:00 | Open "Asha's message" and read it |
-| 0:30 | Things to notice, then "Let me try first" |
-| 0:50 | First phone. Pause once, and help arrives |
-| 1:20 | Second and third phones. Every one looks different, and help waits longer |
-| 2:10 | Fourth phone, never seen before |
-| 2:30 | What the engine concluded |
-
-The ending depends on what the person does. Someone who struggles keeps their help, and the app says so.
+The repository's local, native and accessibility checks are engineering safeguards for AEGIS. Apple does not prescribe this particular CI suite. A targeted diagnostic, a run with Xcode 26 or a simulation cannot certify the final build. See [native options](NATIVE_OPTIONS.md) and [the benchmark limits](BENCHMARKS.md).

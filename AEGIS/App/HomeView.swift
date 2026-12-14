@@ -6,7 +6,17 @@ enum Destination: Hashable {
 
 struct HomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     @State private var path: [Destination] = []
+    @State private var didErase = false
+
+    // Expose the environment actually received by SwiftUI so that a launch
+    // argument ignored by a simulator cannot silently pass the large-text test.
+    private var headingID: String {
+        if typeSize == .accessibility5 { return "largestHome" }
+        return scheme == .dark ? "darkHome" : "lightHome"
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -15,18 +25,30 @@ struct HomeView: View {
                     Text("What would you like to practice?")
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
-                    Text("Everything is pretend, so you can try anything.")
+                        .accessibilityIdentifier(headingID)
+                    Text("Practice at your own pace. No money moves and no messages are sent.")
                         .font(.title3)
                         .foregroundStyle(Color.quietInk)
+                }
+                if let warning = app.storageWarning {
+                    Label(warning, systemImage: "exclamationmark.circle")
+                        .font(.body)
+                        .accessibilityIdentifier("storageWarning")
+                } else if didErase {
+                    Label("Practice and settings cleared on this device.", systemImage: "checkmark.circle")
+                        .font(.body)
+                        .accessibilityIdentifier("practiceCleared")
                 }
                 Button { path.append(.story) } label: {
                     HStack(spacing: 16) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Asha’s message").font(.title2.weight(.semibold))
-                            Text("A three-minute introduction").font(.body)
+                            Text("Check a delivery fee in a three-minute story").font(.body)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "play.fill").font(.title2).accessibilityHidden(true)
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "play.fill").font(.title2).accessibilityHidden(true)
+                        }
                     }
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(Color.paper)
@@ -76,6 +98,12 @@ struct HomeView: View {
         }
         .tint(.aegis)
         .environment(\.targetHeight, app.preferences.targetSize.rawValue)
+        .onChange(of: app.erasureID) {
+            // Dismiss old summaries and rehearsals in every open window.
+            path.removeAll()
+            didErase = true
+        }
+        .onChange(of: path) { if !path.isEmpty { didErase = false } }
         .onChange(of: app.requestedScenario, initial: true) { _, s in
             guard let s else { return }
             path = [.rehearsal(s)]
@@ -86,18 +114,22 @@ struct HomeView: View {
     private func row(_ title: String, _ symbol: String, _ d: Destination, id: String, note: String? = nil) -> some View {
         Button { path.append(d) } label: {
             HStack(spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(Color.aegis)
-                    .frame(width: 32)
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: symbol)
+                        .font(.title2)
+                        .foregroundStyle(Color.aegis)
+                        .frame(width: 32)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title3)
                     if let note { Text(note).font(.body).foregroundStyle(Color.quietInk) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.forward").font(.body).foregroundStyle(Color.quietInk).accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward").font(.body).foregroundStyle(Color.quietInk).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

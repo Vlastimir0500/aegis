@@ -32,7 +32,11 @@ struct MainButtonStyle: ButtonStyle {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Color.aegis, in: .rect(cornerRadius: 18))
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .overlay {
+                if configuration.isPressed {
+                    RoundedRectangle(cornerRadius: 15).inset(by: 4).strokeBorder(Color.paper, lineWidth: 2)
+                }
+            }
             .contentShape(.rect(cornerRadius: 18))
     }
 }
@@ -49,8 +53,10 @@ struct QuietButtonStyle: ButtonStyle {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Color.card, in: .rect(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.line, lineWidth: 1.5) }
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(configuration.isPressed ? Color.aegis : Color.line, lineWidth: configuration.isPressed ? 3 : 1.5)
+            }
             .contentShape(.rect(cornerRadius: 18))
     }
 }
@@ -150,6 +156,15 @@ extension AssistanceLevel {
         case .spoken: "Spoken hint"
         case .highlight: "Highlight"
         case .demonstration: "Shown"
+        }
+    }
+
+    var inUse: String {
+        switch self {
+        case .independent: "On your own"
+        case .spoken: "A hint for this step"
+        case .highlight: "Look for the outline"
+        case .demonstration: "Follow the pointer"
         }
     }
 }

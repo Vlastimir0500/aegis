@@ -1,0 +1,33 @@
+# Manual fallback only. Use a personal account with billing disabled and
+# enough free M2 minutes. Never run in parallel with another full native job.
+workflows:
+  native:
+    name: AEGIS native verification
+    instance_type: mac_mini_m2
+    max_build_duration: 110
+    inputs:
+      revision:
+        description: Full 40-character Git commit SHA to verify
+        type: string
+    environment:
+      xcode: "27.2"
+      vars:
+        EXPECTED_REVISION: ${{ inputs.revision }}
+    scripts:
+      - name: Check the requested commit and toolchain
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_REVISION" || "$actual" != "$CM_COMMIT" ]]; then
+            echo "Commit mismatch. Select the intended branch and its full commit SHA." >&2
+            exit 1
+          fi
+          echo "Verifying $actual"
+          version="$(xcodebuild -version)"
+          echo "$version"
+          grep -Eq '^Xcode 27\.2(\.[0-9]+)?$' <<< "$version"
+      - name: Run the complete native suite
+        script: bash tools/verify.sh "engine mac iphone ipad"
+    artifacts:
+      - out/**
