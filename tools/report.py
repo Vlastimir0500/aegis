@@ -132,8 +132,8 @@ def render(portable, native, diagnostic, output):
                "This commit has not passed the native Apple gates. Portable checks passed. The picture comes from the older commit 51f7f5e."),
          260, 280, 11.5, 16)
     stats = [(str(count), "Swift tests passed"),
-             (f"{100 * held[2] / held[1]:.1f}%", "of held-out smishing marked for a second look"),
-             (f"{100 * calm[2] / calm[1]:.1f}%", "of held-out ordinary texts marked")]
+             (f"{100 * held[2] / held[1]:.1f}%", "of reserved phishing texts raised at least one clue"),
+             (f"{100 * calm[2] / calm[1]:.1f}%", "of reserved ordinary messages also raised a clue")]
     for j, (number, term) in enumerate(stats):
         y = 420 + 64 * j
         label(260, y, number, 25, "bold", TEAL)
@@ -155,12 +155,12 @@ def render(portable, native, diagnostic, output):
             rect(45 + k * 22, y - 9, 18, 7, ink if k < segs else LIGHT, 3)
         label(125, y, name, 11.5, "bold", ink)
         label(300, y, rule, 10.5, "regular", GRAY)
-    para(362, "Weights: hurry, link, a number to call, claims of identity and offers of something for nothing count 1. Money, secrecy and threats count 2. Codes or passwords, remote access and a deceptive address count 3. Only the strongest address sign counts.", size=11.2, step=15.5)
+    para(362, "Hurry, a link, a callback, impersonation or a prize each add 1. Money, secrecy and threats add 2 each. A request for credentials or remote access adds 3. Only the strongest address clue adds points, either 1 or 3. Repetitions never add points.", size=11.2, step=15.5)
     section(448, "What the address suggests")
     rect(45, 466, 505, 58, "#F1F4F6", 8)
     label(62, 501, "apple.com.", 18, "light", GRAY)
     label(62 + metrics.stringWidth("apple.com.", "light", 18), 501, "account-help.example", 18, "bold", "#A3241C")
-    label(352, 501, "/verify", 18, "light", GRAY)
+    label(62 + metrics.stringWidth("apple.com.", "light", 18) + metrics.stringWidth("account-help.example", "bold", 18), 501, "/verify", 18, "light", GRAY)
     para(546, "The checker estimates the part in bold using a short list of address endings. A familiar name on the left can be misleading. AEGIS never opens the link and cannot confirm ownership or follow redirects. The example uses a reserved domain.")
     note(660, "What the checker reads", "Only the text you bring in is checked. Local recognition reads a chosen screenshot. The app explains when it checks just part of a long message or reaches eight addresses. Spoken summaries omit the actual message, codes and addresses.", 104)
     pdf.showPage()
@@ -179,12 +179,13 @@ def render(portable, native, diagnostic, output):
         check(path is not None, "Missing screenshot " + name)
         picture(path, x, 190, 160, 348)
         label(x, 562, caption, 10, "bold", TEAL)
-    para(600, "The protection flow offers five examples, an explanation with marked words and eight recovery checklists. A separate review screen shows the trusted name and number before a system handoff. Only the number goes to the other app. AEGIS never attaches the message or screenshot.", size=11.5, step=16)
+    section(610, "How the new protection flow builds on the story")
+    para(638, "The protection flow offers five examples, an explanation with marked words and eight recovery checklists. A separate review screen shows the trusted name and number before a system handoff. Only the number goes to the other app. AEGIS never attaches the message or screenshot.", size=11.5, step=16)
     pdf.showPage()
 
     # 4. Outside data
     header(4, "What the message checks found", "04    /    EVIDENCE")
-    para(132, "The replay covered 11,545 historical English messages. The original developer tuned rules on even-indexed Mishra–Soni rows. The table uses the reserved odd rows and UCI. The two collections overlap.")
+    para(132, "The replay covered 11,545 historical English messages. Claude Code tuned rules on even-indexed Mishra–Soni rows. The table uses the reserved odd rows and UCI. The two collections overlap.")
     label(45, 205, "Messages", 10, "bold", GRAY)
     label(330, 205, "Second look or higher", 10, "bold", GRAY)
     label(465, 205, "Strong or higher", 10, "bold", GRAY)
@@ -197,19 +198,19 @@ def render(portable, native, diagnostic, output):
         label(425, y, f"{100 * share:.1f}%", 10.5, "bold")
         label(465, y, f"{100 * strong / n:.1f}%", 10.5, "regular")
     y0 = 232 + 27 * len(rows) + 20
-    para(y0, "A second look means at least one clue was found. Only 46 of 331 phishing messages reached a strong warning. The other 285 still carried the phishing label. A low score cannot reassure the reader.", size=11.3, step=15.5)
-    section(510, "How much did duplicate messages matter?")
-    para(535, f"{repeats} reserved rows matched text in the tuning set. After removing them, {reduced['atLeastWorthChecking']} of {reduced['messages']} phishing messages still raised a clue. Of these, {reduced['atLeastStrong']} reached the strong threshold. Across all Mishra–Soni rows, {shared:,} also appeared in UCI. This rules out counting the two sets as independent replications.", size=11.5, step=16)
-    link(45, 628, "UCI SMS Spam Collection", "https://archive.ics.uci.edu/dataset/228/sms+spam+collection")
-    link(267, 628, "Mishra and Soni · SMS Phishing Dataset", "https://doi.org/10.17632/f45bkkt8pr.1")
+    para(y0, "A second look means at least one clue was found. Only 46 of 331 phishing messages reached a strong warning. Of the remaining 285, 263 raised a weaker warning and 22 raised no warning at all. A low score cannot establish safety.", size=11.3, step=15.5)
+    section(478, "How much did duplicate messages matter?")
+    para(503, f"{repeats} reserved rows matched text in the tuning set. After removing them, {reduced['atLeastWorthChecking']} of {reduced['messages']} phishing messages still raised a clue. Of these, {reduced['atLeastStrong']} reached the strong threshold. Across all Mishra–Soni rows, {shared:,} also appeared in UCI. This rules out counting the two sets as independent replications.", size=11.5, step=16)
+    link(45, 603, "UCI SMS Spam Collection", "https://archive.ics.uci.edu/dataset/228/sms+spam+collection")
+    link(267, 603, "Mishra and Soni · SMS Phishing Dataset", "https://doi.org/10.17632/f45bkkt8pr.1")
     note(668, "Limits of this evidence", "These historical collections cannot establish performance on current iPhone messages. Near duplicates may remain. The rows measure the behavior of the checker. No participant study has measured whether the explanations prevent losses.", 96, RUST)
     pdf.showPage()
 
     # 5. Practice
     header(5, "Practice until help steps back", "05    /    ENGINE")
-    para(132, "Rehearsals separate familiarity from understanding. For each skill, the model divides probability among three states: new, remembering a layout, or understanding the procedure. A new arrangement gives different evidence than a familiar one.")
+    para(132, "Rehearsals separate familiarity from understanding. For each skill, the model divides probability among three states representing a new skill, memory of a layout or understanding of a procedure. A new arrangement gives different evidence than a familiar one.")
     rect(45, 216, 505, 62, "#F1F4F6")
-    label(60, 243, "posterior(state)  ∝  prior(state) × P(action | state, help, layout)", 13, "bold")
+    label(60, 243, "Posterior = normalize(prior × likelihood of the observed action)", 12.5, "bold")
     label(60, 266, "27 combinations of learning, guessing and slipping keep uncertainty visible.", 11, "regular", GRAY)
     section(318, "AEGIS compared with a step-by-step tutorial")
     label(45, 340, "Simulated week-later advantage in percentage points, paired 95% intervals, 1,000 synthetic learners per family", 10, "regular", GRAY)
@@ -223,8 +224,8 @@ def render(portable, native, diagnostic, output):
         rect(153 + (value - ci) * 43, y - 6, ci * 86, 2, DARK)
         label(460, y, f"+{value:.2f} ± {ci:.2f}", 11, "bold", TEAL)
     yy = 372 + 29 * len(tutorial) + 12
-    para(yy, "This assumes watching teaches 60% as much as doing. When both teach equally, the lead disappears. A more complex planner made more errors in all ten comparisons, so the app keeps simple rotation: it suggests the least recently completed practice.", size=11.3, step=15.5)
-    note(680, "Simulation, not people", "These results describe software under stated assumptions. They cannot show that AEGIS improves real phone use or protects anyone from a real scam.", 84, RUST)
+    para(yy, "This assumes watching teaches 60% as much as doing. When both teach equally, the lead disappears. A more complex planner made more errors in all ten comparisons, so the app uses simple rotation and suggests the least recently completed practice.", size=11.3, step=15.5)
+    note(680, "Limits of the simulation", "These results describe software under stated assumptions. They cannot show that AEGIS improves real phone use or protects anyone from a real scam.", 84, RUST)
     pdf.showPage()
 
     # 6. Verification and authorship
@@ -247,6 +248,7 @@ def render(portable, native, diagnostic, output):
     y = para(y + 44, "The owner supplied the idea, brief and research report. Claude Code wrote the original prototype and the protection features. OpenAI Codex revised the engine, interface and tooling. Apple requires individual creation, so this project must not be presented as student-authored.", size=11.3, step=15.5)
     label(45, y + 14, "See docs/AI_USE.md in this revision", 10, "bold", TEAL)
     link(300, y + 14, "Apple’s 2027 terms", "https://developer.apple.com/swift-student-challenge/policy/")
+    note(622, "Before anyone uses this for a real decision", "Test the guidance with older adults using fictional messages. Check whether people know what to do when no signs appear and whether they can reach the right recovery step without sharing private information.", 102)
     label(45, 769, "Commit   " + sha, 9, "regular", GRAY)
     pdf.showPage()
     header(7, "Apple testing and open questions", "07    /    AUDITS")
