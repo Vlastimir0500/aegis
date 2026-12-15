@@ -55,6 +55,13 @@ def matches(run, sha, title):
     return run["head_sha"] == sha and run["display_title"].strip() == title
 
 
+def title_pending(run, sha, title):
+    """Just after dispatch GitHub can report the bare workflow name before it
+    evaluates run-name. Only that state is worth waiting for."""
+    shown = run["display_title"].strip()
+    return run["head_sha"] == sha and run["status"] != "completed" and shown in ("Verify", "Portable") and shown != title
+
+
 def status(run):
     jobs = api(f"actions/runs/{run['id']}/jobs")["jobs"]
     if len(jobs) != 1:
@@ -118,6 +125,9 @@ def watch(sha, workflow, platforms, tests, runner, attempts):
     pending_attempt = 1
     while time.monotonic() < deadline:
         run = api(f"actions/runs/{run_id}")
+        if title_pending(run, sha, title):
+            time.sleep(10)
+            continue
         check(matches(run, sha, title), "Wrong workflow inputs or revision")
         if run["run_attempt"] < pending_attempt:
             time.sleep(15)

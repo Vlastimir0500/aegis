@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from ci import backoff, classify, failed_cases, matches
+from ci import backoff, classify, failed_cases, matches, title_pending
 from evidence import NATIVE, names, swift_count, ui_passed, validate, manifest
 from native import devices
 
@@ -68,6 +68,14 @@ class VerificationTests(unittest.TestCase):
         self.assertTrue(matches(run, "abc", run["display_title"]))
         self.assertFalse(matches(run, "old", run["display_title"]))
         self.assertFalse(matches(run, "abc", "Verify xcode-27 | mac | testDrill"))
+
+    def test_waits_only_for_unevaluated_run_name(self):
+        title = "Verify xcode-27 | engine mac iphone ipad | all"
+        run = {"head_sha": "a", "status": "queued", "display_title": "Verify"}
+        self.assertTrue(title_pending(run, "a", title))
+        self.assertFalse(title_pending({**run, "status": "completed"}, "a", title))
+        self.assertFalse(title_pending(run, "b", title))
+        self.assertFalse(title_pending({**run, "display_title": "Verify xcode-27 | mac | all"}, "a", title))
 
     def test_no_unsupported_runtime_or_mixed_build(self):
         phone, pad = {"name":"iPhone 17"}, {"name":"iPad Air 11-inch (M4)"}
