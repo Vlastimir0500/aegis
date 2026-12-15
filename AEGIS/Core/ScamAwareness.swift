@@ -18,7 +18,7 @@ public struct ScamMessage: Identifiable, Equatable, Sendable {
 }
 
 public enum CueKind: String, Codable, CaseIterable, Sendable {
-    case urgency, payment, credentials, impersonation, link, secrecy
+    case urgency, payment, credentials, impersonation, link, secrecy, remoteAccess, threat, callback, prize
 
     public var title: String {
         switch self {
@@ -28,6 +28,10 @@ public enum CueKind: String, Codable, CaseIterable, Sendable {
         case .impersonation: "It says who it is, but cannot prove it"
         case .link: "It wants you to use its link"
         case .secrecy: "It asks you to keep quiet"
+        case .remoteAccess: "It wants to see or control your device"
+        case .threat: "It threatens you with trouble"
+        case .callback: "It gives you its own number to call"
+        case .prize: "It offers something for nothing"
         }
     }
 
@@ -39,6 +43,10 @@ public enum CueKind: String, Codable, CaseIterable, Sendable {
         case .impersonation: "Anyone can type any name in a message. Contacting the organization yourself settles it."
         case .link: "A link shows where the sender wants you to go. Opening the app or typing the address yourself takes you where you want to go."
         case .secrecy: "Someone who has your interests at heart will not mind you asking a person you trust."
+        case .remoteAccess: "Screen sharing and remote access apps let another person see and use your device. Only allow them for help you arranged yourself."
+        case .threat: "Talk of arrest, court or penalties is meant to rush you. Official bodies write to you and give you time to check."
+        case .callback: "A number in a message reaches whoever wrote it. Use a number from your card, a bill or the organization’s own app."
+        case .prize: "Prizes, refunds and grants you never applied for are a common way to start a conversation that ends with a fee."
         }
     }
 }
@@ -66,14 +74,16 @@ public struct CueDetector: Sendable {
         .init(kind: .urgency, pattern: #"\b(urgent(ly)?|immediately|right away|act now|asap|final (notice|warning|reminder|attempt)|last (chance|warning))\b"#),
         .init(kind: .urgency, pattern: #"\b(within|in the next|in) \d+ ?(minutes?|mins?|hours?|hrs?)\b"#),
         .init(kind: .urgency, pattern: #"\b(before|by) (midnight|tonight|5 ?pm today|the end of (the )?day)\b"#),
-        .init(kind: .urgency, pattern: #"\b(will be|is being|has been|have been) (returned to sender|suspended|locked|closed|cancell?ed|terminated|blocked|disconnected|deactivated)\b"#),
+        .init(kind: .urgency, pattern: #"\b(will be|is being|has been|have been|has just been|will) (temporarily |permanently |now )?(returned to sender|suspended|locked|closed|cancell?ed|terminated|block(ed)?|disconnected|deactivated)\b"#),
         .init(kind: .urgency, pattern: #"\b(expires?|ends?) (today|tonight|soon|in \d+)\b"#),
 
         .init(kind: .payment, pattern: #"\bgift ?cards?\b|\bwire (transfer|the money|\$)|\bbitcoin\b|\bcrypto(currency)?\b"#),
         .init(kind: .payment, pattern: #"\b(pay|send|transfer|owe)\b[^.!?\n]{0,30}[$£€]\s?\d"#),
         .init(kind: .payment, pattern: #"[$£€]\s?\d[\d,.]*\s*(fee|fine|charge|toll|customs|redelivery|deposit)\b"#),
         .init(kind: .payment, pattern: #"\b(release|delivery|redelivery|customs|processing|handling|shipping|admin|small) fee\b"#),
-        .init(kind: .payment, pattern: #"\b(you('ve| have)? won|prize|claim your|refund (is )?(waiting|due|pending))\b"#),
+        .init(kind: .prize, pattern: #"\b(you('ve| have)? won|prize|claim your|refund (is )?(waiting|due|pending))\b"#),
+        .init(kind: .prize, pattern: #"\b(you|u)( are| r|'re|'ve been| have been| has been)? (been )?(selected|awarded|entitled|chosen|a winner|guaranteed)\b|\bwinner\b|\bclaim (code|now|ur|it|this|yours)\b|\b(grant|reward|bonus|voucher)s? (is |are )?(waiting|awaits?|for you|pending)\b"#),
+        .init(kind: .payment, pattern: #"\b(unpaid|outstanding|overdue) (toll|tolls|parking (fine|charge)|balance|invoice|fine)\b"#),
 
         .init(kind: .credentials, pattern: #"\b(send|share|reply with|tell|give|read|confirm|enter|verify|provide|update)\b[^.!?\n]{0,40}\b(pass ?(code|word)|pin( number)?|security code|verification code|one[- ]time code|6[- ]digit code|social security|ssn|card (number|details)|bank details|account number|login)\b"#),
         .init(kind: .credentials, pattern: #"\b(reply with|send (me|us)|tell (me|us)|give (me|us)|read (me|us)) (the|your|that) (code|pin|password)\b"#),
@@ -82,8 +92,12 @@ public struct CueDetector: Sendable {
 
         .init(kind: .impersonation, pattern: #"\b(this is|from|calling from|on behalf of)\b[^.!?\n]{0,25}\b(bank|irs|social security|medicare|police|fraud (team|department)|tax (office|department)|tech(nical)? support|security team|customer (service|care|support))\b"#),
         .init(kind: .impersonation, pattern: #"\b(new|different|changed my) (phone|number)\b|\b(lost|broke|dropped) my phone\b"#),
-        .init(kind: .impersonation, pattern: #"\bdear (customer|user|client|account holder|member|winner)\b"#),
+        .init(kind: .impersonation, pattern: #"\bdear\b[^,.!?\n]{0,24}?\b(customer|user|client|account holder|member|winner|voucher holder|subscriber)\b"#),
+        .init(kind: .callback, pattern: #"\b(call|ring|phone|contact|dial|txt|text|whatsapp)\b[^.!?\n]{0,40}?(\+?\d[\d ()-]{3,}\d)"#),
 
+        .init(kind: .remoteAccess, pattern: #"\b(any ?desk|team ?viewer|rust ?desk|ultra ?viewer|quick ?support|quick assist|logmein|supremo remote)\b"#),
+        .init(kind: .remoteAccess, pattern: #"\b(share|sharing) (your|the) screen\b|\b(remote (access|control|support))\b|\b(install|download) (this|the|an?) (app|application|program|software)\b[^.!?\n]{0,30}\b(so (we|i) can|to (fix|secure|help|protect|check))\b"#),
+        .init(kind: .threat, pattern: #"\b(arrest(ed)?|warrant|legal action|lawsuit|prosecut\w*|deport\w*|jail|criminal (case|charges?|investigation))\b"#),
         .init(kind: .secrecy, pattern: #"\b(don'?t|do not|please don'?t) (tell|mention|discuss|share this|say anything)\b"#),
         .init(kind: .secrecy, pattern: #"\bkeep (this|it) (a secret|secret|between us|private|quiet|confidential)\b|\bjust between us\b"#),
     ]
@@ -141,7 +155,8 @@ public struct CueDetector: Sendable {
     public static func practice(for cues: [Cue]) -> ScenarioID {
         let kinds = Set(cues.map(\.kind))
         if kinds.contains(.credentials) || kinds.contains(.impersonation) || kinds.contains(.link)
-            || kinds.contains(.urgency) || kinds.contains(.secrecy) { return .deliveryMessage }
+            || kinds.contains(.urgency) || kinds.contains(.secrecy) || kinds.contains(.remoteAccess)
+            || kinds.contains(.threat) || kinds.contains(.callback) || kinds.contains(.prize) { return .deliveryMessage }
         return kinds.contains(.payment) ? .payBill : .unfamiliarScreen
     }
 }

@@ -1,0 +1,226 @@
+{
+  "corpora" : [
+    {
+      "labels" : {
+        "ham" : {
+          "anyCue" : 63,
+          "atLeastStrong" : 8,
+          "atLeastWorthChecking" : 64,
+          "byConcern" : {
+            "noSignsFound" : 4763,
+            "strongSigns" : 8,
+            "worthChecking" : 56
+          },
+          "cueKinds" : {
+            "callback" : 1,
+            "credentials" : 4,
+            "impersonation" : 3,
+            "link" : 14,
+            "payment" : 1,
+            "prize" : 3,
+            "secrecy" : 4,
+            "threat" : 5,
+            "urgency" : 31
+          },
+          "linkSigns" : {
+            "disguisedLetters" : 1,
+            "manyParts" : 1
+          },
+          "messages" : 4827,
+          "withLink" : 21
+        },
+        "spam" : {
+          "anyCue" : 583,
+          "atLeastStrong" : 46,
+          "atLeastWorthChecking" : 583,
+          "byConcern" : {
+            "noSignsFound" : 164,
+            "strongSigns" : 46,
+            "worthChecking" : 537
+          },
+          "cueKinds" : {
+            "callback" : 469,
+            "impersonation" : 7,
+            "link" : 139,
+            "payment" : 2,
+            "prize" : 156,
+            "urgency" : 75
+          },
+          "linkSigns" : {
+            "manyParts" : 1
+          },
+          "messages" : 747,
+          "withLink" : 125
+        }
+      },
+      "license" : "CC BY 4.0",
+      "source" : "UCI SMS Spam Collection (Almeida, Gómez Hidalgo and Yamakami 2011)"
+    },
+    {
+      "labels" : {
+        "ham" : {
+          "anyCue" : 33,
+          "atLeastStrong" : 2,
+          "atLeastWorthChecking" : 34,
+          "byConcern" : {
+            "noSignsFound" : 2396,
+            "strongSigns" : 2,
+            "worthChecking" : 32
+          },
+          "cueKinds" : {
+            "credentials" : 2,
+            "impersonation" : 2,
+            "link" : 5,
+            "prize" : 1,
+            "secrecy" : 4,
+            "threat" : 2,
+            "urgency" : 17
+          },
+          "linkSigns" : {
+            "manyParts" : 1
+          },
+          "messages" : 2430,
+          "withLink" : 11
+        },
+        "smishing" : {
+          "anyCue" : 288,
+          "atLeastStrong" : 53,
+          "atLeastWorthChecking" : 288,
+          "byConcern" : {
+            "noSignsFound" : 19,
+            "strongSigns" : 53,
+            "worthChecking" : 235
+          },
+          "cueKinds" : {
+            "callback" : 233,
+            "impersonation" : 35,
+            "link" : 49,
+            "payment" : 1,
+            "prize" : 128,
+            "threat" : 1,
+            "urgency" : 63
+          },
+          "linkSigns" : {
+            "disguisedLetters" : 1,
+            "manyParts" : 1,
+            "shortened" : 3
+          },
+          "messages" : 307,
+          "withLink" : 39
+        },
+        "spam" : {
+          "anyCue" : 150,
+          "atLeastStrong" : 4,
+          "atLeastWorthChecking" : 150,
+          "byConcern" : {
+            "noSignsFound" : 99,
+            "strongSigns" : 4,
+            "worthChecking" : 146
+          },
+          "cueKinds" : {
+            "callback" : 107,
+            "impersonation" : 1,
+            "link" : 62,
+            "payment" : 1,
+            "prize" : 6,
+            "urgency" : 5
+          },
+          "linkSigns" : {
+            "rawNumbers" : 1,
+            "shortened" : 1
+          },
+          "messages" : 249,
+          "withLink" : 60
+        }
+      },
+      "license" : "CC BY 4.0",
+      "source" : "SMS Phishing Dataset (Mishra and Soni 2022), doi:10.17632\/f45bkkt8pr.1, even rows (used for tuning)"
+    },
+    {
+      "labels" : {
+        "ham" : {
+          "anyCue" : 40,
+          "atLeastStrong" : 3,
+          "atLeastWorthChecking" : 40,
+          "byConcern" : {
+            "noSignsFound" : 2374,
+            "strongSigns" : 3,
+            "worthChecking" : 37
+          },
+          "cueKinds" : {
+            "callback" : 1,
+            "credentials" : 2,
+            "impersonation" : 1,
+            "link" : 8,
+            "payment" : 1,
+            "prize" : 2,
+            "threat" : 1,
+            "urgency" : 24
+          },
+          "linkSigns" : {
+            "disguisedLetters" : 1
+          },
+          "messages" : 2414,
+          "withLink" : 10
+        },
+        "smishing" : {
+          "anyCue" : 309,
+          "atLeastStrong" : 46,
+          "atLeastWorthChecking" : 309,
+          "byConcern" : {
+            "noSignsFound" : 22,
+            "strongSigns" : 46,
+            "worthChecking" : 263
+          },
+          "cueKinds" : {
+            "callback" : 226,
+            "credentials" : 3,
+            "impersonation" : 29,
+            "link" : 78,
+            "prize" : 104,
+            "urgency" : 69
+          },
+          "linkSigns" : {
+            "borrowedName" : 1,
+            "rawNumbers" : 1,
+            "shortened" : 1
+          },
+          "messages" : 331,
+          "withLink" : 53
+        },
+        "spam" : {
+          "anyCue" : 164,
+          "atLeastStrong" : 1,
+          "atLeastWorthChecking" : 164,
+          "byConcern" : {
+            "noSignsFound" : 76,
+            "strongSigns" : 1,
+            "worthChecking" : 163
+          },
+          "cueKinds" : {
+            "callback" : 120,
+            "impersonation" : 3,
+            "link" : 56,
+            "payment" : 1,
+            "prize" : 12,
+            "urgency" : 4
+          },
+          "linkSigns" : {
+            "manyParts" : 1
+          },
+          "messages" : 240,
+          "withLink" : 52
+        }
+      },
+      "license" : "CC BY 4.0",
+      "source" : "SMS Phishing Dataset (Mishra and Soni 2022), doi:10.17632\/f45bkkt8pr.1, odd rows (held out)"
+    }
+  ],
+  "microsecondsPerMessage" : 214.9096318752707,
+  "thresholds" : {
+    "manyStrongSigns" : 6,
+    "noSignsFound" : 0,
+    "strongSigns" : 3,
+    "worthChecking" : 1
+  }
+}

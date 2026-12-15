@@ -300,6 +300,10 @@ func performance() -> Performance {
 /// `aegis-bench calibrate`: choose fading thresholds on two design families.
 /// Criterion fixed beforehand: in each, no more errors than the two-in-a-row
 /// staircase; among those, the best new-layout success after a week.
+if CommandLine.arguments.dropFirst().first == "protection" {
+    exit(protection(Array(CommandLine.arguments.dropFirst(2))))
+}
+
 if CommandLine.arguments.dropFirst().first == "calibrate" {
     let design: [Family] = [.activation, .logistic]
     let limit = evaluate([Arm.main[6]], families: design, n: 400, from: 0)

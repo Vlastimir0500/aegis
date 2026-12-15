@@ -20,6 +20,11 @@ COLORS = {
     "Brand0": ("2F4B7C", "A9C1EE", "1D3259", "C9DAFA"),
     "Brand1": ("7A3E1D", "F0B48C", "572A11", "FAD0B4"),
     "Brand2": ("4B5B1E", "C7D68E", "344011", "DDE9B0"),
+    "Caution": ("8A4B08", "F2C46D", "6B3A04", "FFD996"),
+    "Alert": ("A3241C", "FF9E92", "7E1912", "FFC2BA"),
+    "AccentSoft": ("E0EFEE", "16312F", "EAF6F5", "0E2321"),
+    "CautionSoft": ("FBF0DC", "33280F", "FFF6E6", "241B05"),
+    "AlertSoft": ("FBE7E4", "3A1C19", "FFF0EE", "2A0F0C"),
 }
 
 

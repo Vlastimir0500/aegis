@@ -35,6 +35,12 @@ PAIRS = [
     ("Paper", "Brand0", 4.5), ("Paper", "Brand1", 4.5), ("Paper", "Brand2", 4.5),
     ("Brand0", "Paper", 3), ("Brand1", "Paper", 3), ("Brand2", "Paper", 3),
     ("Line", "Card", 3), ("Line", "Paper", 3),
+    ("Ink", "AccentSoft", 4.5), ("Ink", "CautionSoft", 4.5), ("Ink", "AlertSoft", 4.5),
+    ("QuietInk", "AccentSoft", 4.5), ("QuietInk", "CautionSoft", 4.5), ("QuietInk", "AlertSoft", 4.5),
+    ("AccentColor", "AccentSoft", 4.5), ("Caution", "CautionSoft", 4.5), ("Alert", "AlertSoft", 4.5),
+    ("Caution", "Card", 4.5), ("Caution", "Paper", 4.5), ("Alert", "Card", 4.5), ("Alert", "Paper", 4.5),
+    ("Paper", "Caution", 4.5), ("Paper", "Alert", 4.5),
+    ("Line", "AccentSoft", 3), ("Caution", "Paper", 3), ("Alert", "Paper", 3),
 ]
 
 failed = 0
