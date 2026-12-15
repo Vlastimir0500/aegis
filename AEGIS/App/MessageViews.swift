@@ -20,25 +20,31 @@ struct CueList: View {
     }
 }
 
-/// Looks at a message the person chooses to bring in. Nothing is stored.
+/// Looks at a message the person chooses to bring in. Nothing is stored, and
+/// no link in it is ever opened.
 struct MessageCheckView: View {
     let practice: (ScenarioID) -> Void
 
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var text = ""
     @State private var picked: PhotosPickerItem?
     @State private var isReading = false
     @State private var problem: String?
-    @State private var cues: [Cue]?
+    @State private var assessment: MessageAssessment?
+    @State private var selected: CueKind?
     @State private var mayNotBeEnglish = false
+    @State private var voice = Voice()
     @FocusState private var isTyping: Bool
     @AccessibilityFocusState private var resultIsFocused: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
             page
-                .onChange(of: cues) { _, found in
+                .onChange(of: assessment) { _, found in
                     guard found != nil else { return }
-                    proxy.scrollTo("messageResult", anchor: .top)
+                    withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("messageResult", anchor: .top) }
                     resultIsFocused = true
                 }
                 .onChange(of: problem) { _, message in
@@ -52,7 +58,8 @@ struct MessageCheckView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onChange(of: text) {
-            cues = nil
+            assessment = nil
+            selected = nil
             problem = nil
         }
         .task(id: picked) {
@@ -64,28 +71,45 @@ struct MessageCheckView: View {
     private var page: some View {
         Page {
             Text("Let’s look at it together").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Paste the words or choose a screenshot. AEGIS checks it on this device and clears its copy when you leave.")
+            Text("Paste the words or choose a screenshot. AEGIS checks it on this device, never opens its links, and clears its copy when you leave.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
-            TextField("Type or paste the message here", text: $text, axis: .vertical)
-                .font(.title3)
-                .lineLimit(4...12)
-                .autocorrectionDisabled()
-                .focused($isTyping)
-                .padding(16)
-                .background(Color.card, in: .rect(cornerRadius: 18))
-                .accessibilityIdentifier("messageText")
-            // The label closure is Sendable, so it captures the value, not the view.
-            PhotosPicker(selection: $picked, matching: .screenshots) { [isReading] in
-                Label(isReading ? "Reading…" : "Choose a screenshot", systemImage: "photo")
+            VStack(spacing: 12) {
+                TextField("Type or paste the message here", text: $text, axis: .vertical)
+                    .font(.title3)
+                    .lineLimit(4...12)
+                    .autocorrectionDisabled()
+                    .focused($isTyping)
+                    .padding(16)
+                    .background(Color.card, in: .rect(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(isTyping ? Color.aegis : Color.line, lineWidth: isTyping ? 2.5 : 1) }
+                    .accessibilityIdentifier("messageText")
+                let sources = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                sources {
+                    PasteButton(payloadType: String.self) { strings in
+                        let pasted = strings.joined(separator: "\n")
+                        Task { @MainActor in text = pasted }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .buttonBorderShape(.roundedRectangle(radius: 18))
+                    .controlSize(.large)
+                    .tint(.aegis)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("pasteMessage")
+                    // The label closure is Sendable, so it captures the value, not the view.
+                    PhotosPicker(selection: $picked, matching: .screenshots) { [isReading] in
+                        Label(isReading ? "Reading…" : "Screenshot", systemImage: "photo")
+                    }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityLabel(isReading ? "Reading the screenshot" : "Choose a screenshot")
+                    .accessibilityIdentifier("chooseScreenshot")
+                    .disabled(isReading)
+                }
             }
-            .buttonStyle(QuietButtonStyle())
-            .accessibilityIdentifier("chooseScreenshot")
-            .disabled(isReading)
             if let problem {
                 Text(problem).font(.body).accessibilityIdentifier("messageProblem").id("messageProblem")
             }
-            Button("Show me what to notice", action: look)
+            Button(action: look) { Label("Show me what to notice", systemImage: "text.magnifyingglass") }
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("look")
             if !text.isEmpty || isReading {
@@ -93,14 +117,15 @@ struct MessageCheckView: View {
                     .buttonStyle(QuietButtonStyle())
                     .accessibilityIdentifier("clearMessage")
             }
-            if let cues {
-                VStack(alignment: .leading, spacing: 20) { result(cues) }
+            if let assessment {
+                VStack(alignment: .leading, spacing: 20) { result(assessment) }
                     .id("messageResult")
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
 
-    @ViewBuilder private func result(_ cues: [Cue]) -> some View {
+    @ViewBuilder private func result(_ a: MessageAssessment) -> some View {
         if text.count > CueDetector.maximumLength {
             Text("Only the first \(CueDetector.maximumLength) characters were checked. Clear this message and paste the next part to check it too.")
                 .font(.body)
@@ -109,24 +134,36 @@ struct MessageCheckView: View {
         if mayNotBeEnglish {
             Text("AEGIS knows English wording best, so it may miss things in this message.").font(.body)
         }
-        if cues.isEmpty {
-            Card {
-                Text("No familiar signs of pressure").font(.title3.weight(.semibold))
-                Text("That does not prove who sent it. If it asks you to do anything, checking for yourself is still worthwhile.").font(.body)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("noCues")
+        ConcernHeader(concern: a.concern)
             .accessibilityFocused($resultIsFocused)
-        } else {
+        if !a.cues.isEmpty || !a.links.isEmpty {
+            MarkedMessage(assessment: a, selected: selected)
+        }
+        if !a.cues.isEmpty {
             Text("Things to notice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($resultIsFocused)
-            CueList(cues: cues)
+            Text("Tap a sign to mark its words in the message.").font(.body).foregroundStyle(Color.quietInk)
+            SignCards(cues: a.cues, selected: $selected)
+        }
+        if !a.links.isEmpty {
+            LinkBreakdown(links: a.links)
         }
         Card {
-            Text("A way to check").font(.title3.weight(.semibold))
+            Text("A way to check").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text("Leave the message alone for a moment. Open the organization’s own app, or call the number printed on your card or bill.").font(.body)
         }
-        let scenario = CueDetector.practice(for: cues)
+        TrustedButtons(message: text)
+        Button {
+            let signs = a.cues.map(\.kind.title) + a.linkFindings.map(\.finding.sign.title)
+            voice.say(([a.concern.title, a.concern.advice] + signs).joined(separator: ". "), rate: app.preferences.speechRate)
+        } label: { Label("Read this aloud", systemImage: "speaker.wave.2") }
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("readResult")
+        NavigationLink(value: Destination.recovery) {
+            Label("I already replied, tapped or paid", systemImage: "lifepreserver")
+        }
+        .buttonStyle(QuietButtonStyle())
+        .accessibilityIdentifier("openRecovery")
+        let scenario = CueDetector.practice(for: a.cues)
         Button("Practice this: \(scenario.title.lowercased())") { practice(scenario) }
             .buttonStyle(MainButtonStyle())
             .accessibilityIdentifier("practiceMessage")
@@ -136,7 +173,9 @@ struct MessageCheckView: View {
         picked = nil
         text = ""
         problem = nil
-        cues = nil
+        assessment = nil
+        selected = nil
+        voice.stop()
         isReading = false
         mayNotBeEnglish = false
         isTyping = false
@@ -153,7 +192,10 @@ struct MessageCheckView: View {
         language.processString(String(text.prefix(CueDetector.maximumLength)))
         let english = language.languageHypotheses(withMaximum: 3)[.english] ?? 0
         mayNotBeEnglish = text.count > 20 && english < 0.5
-        cues = CueDetector().cues(in: text)
+        selected = nil
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.2)) {
+            assessment = MessageChecker().assess(text)
+        }
     }
 
     private func read(_ item: PhotosPickerItem) async {

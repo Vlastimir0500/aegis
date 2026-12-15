@@ -9,6 +9,11 @@ extension Color {
     static let ink = Color("Ink")
     static let quietInk = Color("QuietInk")
     static let line = Color("Line")
+    static let caution = Color("Caution")
+    static let alert = Color("Alert")
+    static let accentSoft = Color("AccentSoft")
+    static let cautionSoft = Color("CautionSoft")
+    static let alertSoft = Color("AlertSoft")
 
     static func brand(_ i: Int) -> Color { Color("Brand\(i % 3)") }
 }
@@ -58,6 +63,19 @@ struct QuietButtonStyle: ButtonStyle {
                     .strokeBorder(configuration.isPressed ? Color.aegis : Color.line, lineWidth: configuration.isPressed ? 3 : 1.5)
             }
             .contentShape(.rect(cornerRadius: 18))
+    }
+}
+
+/// Cards that sink slightly while pressed, so a touch is felt and seen.
+struct PressableStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .brightness(configuration.isPressed ? -0.04 : 0)
+            .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.4), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
 

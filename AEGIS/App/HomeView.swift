@@ -2,6 +2,7 @@ import SwiftUI
 
 enum Destination: Hashable {
     case story, rehearsal(ScenarioID), checkMessage, drill, progress, explanation, settings
+    case recovery, recoverySteps(Mishap), trusted, protection
 }
 
 struct HomeView: View {
@@ -10,6 +11,7 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var path: [Destination] = []
     @State private var didErase = false
+    @State private var appeared = false
 
     // Expose the environment actually received by SwiftUI so that a launch
     // argument ignored by a simulator cannot silently pass the large-text test.
@@ -20,13 +22,13 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Page(spacing: 28) {
+            Page(spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("What would you like to practice?")
+                    Text("What would you like to do?")
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(headingID)
-                    Text("Practice at your own pace. No money moves and no messages are sent.")
+                    Text("Check a message before you act on it, get help if something went wrong, or practice where no money moves.")
                         .font(.title3)
                         .foregroundStyle(Color.quietInk)
                 }
@@ -39,6 +41,62 @@ struct HomeView: View {
                         .font(.body)
                         .accessibilityIdentifier("practiceCleared")
                 }
+
+                Button { path.append(.checkMessage) } label: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .top) {
+                            Image(systemName: "shield.lefthalf.filled")
+                                .font(.system(size: 38, weight: .semibold))
+                                .symbolEffect(.bounce, value: appeared)
+                                .accessibilityHidden(true)
+                            Spacer(minLength: 0)
+                            if !typeSize.isAccessibilitySize {
+                                Image(systemName: "arrow.forward.circle.fill").font(.title).accessibilityHidden(true)
+                            }
+                        }
+                        Text("Check a message").font(.title.bold())
+                        Text("Paste it or choose a screenshot. AEGIS shows the warning signs and where any link really goes, on this device.")
+                            .font(.body)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(Color.paper)
+                    .padding(22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.aegis, in: .rect(cornerRadius: 26))
+                    .contentShape(.rect(cornerRadius: 26))
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityIdentifier("checkMessage")
+
+                let tiles = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                tiles {
+                    tile("Something went wrong", "lifepreserver", tint: .alert, soft: .alertSoft) { path.append(.recovery) }
+                        .accessibilityIdentifier("recovery")
+                    if let person = app.preferences.trusted, let url = Reach.call(person) {
+                        Link(destination: url) { tileLabel("Call \(person.name)", "phone.fill", tint: .aegis, soft: .accentSoft) }
+                            .buttonStyle(PressableStyle())
+                            .accessibilityIdentifier("homeCallTrusted")
+                    } else {
+                        tile("Someone to ask", "person.2", tint: .aegis, soft: .accentSoft) { path.append(.trusted) }
+                            .accessibilityIdentifier("trusted")
+                    }
+                }
+                VStack(spacing: 0) {
+                    row("Let your iPhone help too", "lock.shield", .protection, id: "protectionSetup")
+                    if app.preferences.trusted != nil {
+                        Divider().padding(.leading, 64)
+                        row("People to ask", "person.2", .trusted, id: "trusted")
+                    }
+                }
+                .background(Color.card, in: .rect(cornerRadius: 22))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Practice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Practice at your own pace. No money moves and no messages are sent.")
+                        .font(.body)
+                        .foregroundStyle(Color.quietInk)
+                }
+                .padding(.top, 8)
                 Button { path.append(.story) } label: {
                     HStack(spacing: 16) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -47,15 +105,17 @@ struct HomeView: View {
                         }
                         Spacer(minLength: 0)
                         if !typeSize.isAccessibilitySize {
-                            Image(systemName: "play.fill").font(.title2).accessibilityHidden(true)
+                            Image(systemName: "play.circle.fill").font(.largeTitle).accessibilityHidden(true)
                         }
                     }
                     .multilineTextAlignment(.leading)
-                    .foregroundStyle(Color.paper)
+                    .foregroundStyle(Color.aegis)
                     .padding(22)
-                    .background(Color.aegis, in: .rect(cornerRadius: 22))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.accentSoft, in: .rect(cornerRadius: 22))
+                    .contentShape(.rect(cornerRadius: 22))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 .accessibilityIdentifier("story")
 
                 VStack(spacing: 0) {
@@ -68,8 +128,6 @@ struct HomeView: View {
                 .background(Color.card, in: .rect(cornerRadius: 22))
 
                 VStack(spacing: 0) {
-                    row("I received a confusing message", "text.magnifyingglass", .checkMessage, id: "checkMessage")
-                    Divider().padding(.leading, 64)
                     row("Practice reading messages", "envelope.open", .drill, id: "drill")
                     Divider().padding(.leading, 64)
                     row("My independence", "circle.dotted.circle", .progress, id: "progress")
@@ -93,6 +151,10 @@ struct HomeView: View {
                 case .progress: IndependenceView()
                 case .explanation: ExplanationView()
                 case .settings: SettingsView()
+                case .recovery: RecoveryView()
+                case .recoverySteps(let m): RecoveryStepsView(mishap: m)
+                case .trusted: TrustedPeopleView()
+                case .protection: ProtectionSetupView()
                 }
             }
         }
@@ -104,11 +166,28 @@ struct HomeView: View {
             didErase = true
         }
         .onChange(of: path) { if !path.isEmpty { didErase = false } }
+        .onAppear { appeared = true }
         .onChange(of: app.requestedScenario, initial: true) { _, s in
             guard let s else { return }
             path = [.rehearsal(s)]
             app.requestedScenario = nil
         }
+    }
+
+    private func tileLabel(_ title: String, _ symbol: String, tint: Color, soft: Color) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: symbol).font(.title).foregroundStyle(tint).accessibilityHidden(true)
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
+        .background(soft, in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
+    }
+
+    private func tile(_ title: String, _ symbol: String, tint: Color, soft: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) { tileLabel(title, symbol, tint: tint, soft: soft) }
+            .buttonStyle(PressableStyle())
     }
 
     private func row(_ title: String, _ symbol: String, _ d: Destination, id: String, note: String? = nil) -> some View {

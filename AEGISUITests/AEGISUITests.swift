@@ -201,6 +201,40 @@ final class AEGISUITests: XCTestCase {
         tap("drillDone")
     }
 
+    /// A text with a borrowed name in its link, then first aid and a person to ask.
+    func testProtectionFromCheckToSomeoneToAsk() {
+        launch()
+        tap("checkMessage")
+        tap("messageText")
+        app.typeText("USPS: your parcel is on hold. Pay the $1.99 fee at usps-redelivery.com/pay within 24 hours.")
+        tap("look")
+        XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
+        XCTAssertTrue(text("linkDestination").contains("usps-redelivery.com"), text("linkDestination"))
+        photo("33-check-link")
+        tap("cue-urgency")
+        #if os(iOS)
+        XCTAssertTrue(app.buttons["cue-urgency"].isSelected, "tapping a sign should mark it")
+        #endif
+        photo("34-marked-words")
+        tap("openRecovery")
+        tap("mishap-paidByCard")
+        tap("step-0")
+        XCTAssertTrue(text("recoveryProgress").contains("1 of 5"), text("recoveryProgress"))
+        photo("35-recovery-steps")
+        goBack(); goBack(); goBack()
+        tap("trusted")
+        tap("trustedName"); app.typeText("Maria")
+        tap("trustedPhone"); app.typeText("5550100")
+        tap("saveTrusted")
+        XCTAssertTrue(app.descendants(matching: .any)["trustedPerson0"].firstMatch.waitForExistence(timeout: 5), "person not saved")
+        photo("36-someone-to-ask")
+        goBack()
+        XCTAssertTrue(app.descendants(matching: .any)["homeCallTrusted"].firstMatch.waitForExistence(timeout: 5), "home should offer the call")
+        tap("protectionSetup")
+        tap("setting-unknownSenders")
+        photo("37-iphone-protection")
+    }
+
     #if os(macOS)
     func testAuditMac() throws {
         launch()
@@ -338,6 +372,25 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(text("headline").contains("Stopping"))
         try audit("stopped")
         photo("31-stopped")
+    }
+
+    func testAuditProtection() throws {
+        continueAfterFailure = true
+        launch()
+        tap("checkMessage"); tap("messageText")
+        app.typeText("Hi, this is the fraud team at your bank. Reply with the 6-digit code at paypa1.com/verify now and don't tell anyone.")
+        tap("look")
+        XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
+        try audit("check-strong")
+        tap("openRecovery"); try audit("recovery")
+        tap("mishap-stillTalking"); try audit("recovery-steps")
+        goBack(); goBack(); goBack()
+        tap("trusted"); try audit("trusted-empty")
+        tap("trustedName"); app.typeText("Maria")
+        tap("trustedPhone"); app.typeText("5550100")
+        tap("saveTrusted"); try audit("trusted-saved")
+        goBack(); try audit("home-with-trusted")
+        tap("protectionSetup"); try audit("protection")
     }
 
     func testAuditMessageResultsAndEmptyProgress() throws {

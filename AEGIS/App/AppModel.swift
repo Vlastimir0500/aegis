@@ -10,6 +10,29 @@ struct Preferences: Codable, Equatable {
     var targetSize = TargetSize.standard
     var declinedSizes: Set<TargetSize> = []
     var opening = Opening.showMeFirst
+    /// People to ask before acting on a message. On this device only.
+    var trustedPeople: [TrustedPerson] = []
+
+    static let maximumTrustedPeople = 3
+
+    init() {}
+
+    /// Older saves lack newer fields. Missing values take their defaults, so
+    /// an update never discards someone's saved practice.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Preferences()
+        readsAloud = try c.decodeIfPresent(Bool.self, forKey: .readsAloud) ?? d.readsAloud
+        speechRate = try c.decodeIfPresent(Double.self, forKey: .speechRate) ?? d.speechRate
+        paceMultiplier = try c.decodeIfPresent(Double.self, forKey: .paceMultiplier) ?? d.paceMultiplier
+        targetSize = try c.decodeIfPresent(TargetSize.self, forKey: .targetSize) ?? d.targetSize
+        declinedSizes = try c.decodeIfPresent(Set<TargetSize>.self, forKey: .declinedSizes) ?? d.declinedSizes
+        opening = try c.decodeIfPresent(Opening.self, forKey: .opening) ?? d.opening
+        trustedPeople = try c.decodeIfPresent([TrustedPerson].self, forKey: .trustedPeople) ?? d.trustedPeople
+    }
+
+    /// The first person who can be called or messaged.
+    var trusted: TrustedPerson? { trustedPeople.first { $0.isComplete } }
 }
 
 /// The only thing AEGIS stores, on this device only.
