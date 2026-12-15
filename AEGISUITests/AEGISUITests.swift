@@ -87,7 +87,7 @@ final class AEGISUITests: XCTestCase {
         let target = app.descendants(matching: .any)[id].firstMatch
         let area = app.scrollViews.containing(.any, identifier: id).firstMatch
         guard target.waitForExistence(timeout: 10), area.exists else {
-            photo("missing-\(name)")
+            photo("audit-missing-\(name)")
             XCTFail("Cannot locate \(id) for \(name)")
             return
         }
@@ -100,14 +100,14 @@ final class AEGISUITests: XCTestCase {
             }
             guard attempt < 40, try scroll(area, down: frame.midY > view.midY) else { break }
         }
-        photo("unreachable-\(name)")
+        photo("audit-unreachable-\(name)")
         XCTFail("\(id) is outside the captured viewport for \(name)")
     }
 
     private func text(_ id: String) -> String {
         let e = app.descendants(matching: .any)[id].firstMatch
         guard e.waitForExistence(timeout: 10) else {
-            photo("missing-\(id)")
+            photo("audit-missing-\(id)")
             XCTFail("missing \(id)")
             return ""
         }
@@ -299,7 +299,7 @@ final class AEGISUITests: XCTestCase {
             }
         } catch {
             print("AUDIT [\(screen) \(location)] audit interrupted: \(error)")
-            photo("interrupted-\(screen)-\(location)")
+            photo("audit-interrupted-\(screen)-\(location)")
             throw error
         }
         if found > 0 { photo("audit-\(screen)-\(location)") }
@@ -364,7 +364,7 @@ final class AEGISUITests: XCTestCase {
             guard app.scrollViews.count == count else { throw SweepError.missingArea(screen) }
         } catch {
             print("AUDIT [\(screen)] incomplete scroll coverage: \(error)")
-            photo("incomplete-\(screen)")
+            photo("audit-incomplete-\(screen)")
             throw error
         }
         if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }

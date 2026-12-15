@@ -34,6 +34,19 @@ class VerificationTests(unittest.TestCase):
                 with self.subTest(platform=platform, bad=bad[:100]), self.assertRaises(ValueError):
                     audit_passed(bad, platform)
 
+    def test_exporter_preserves_named_audit_diagnostics(self):
+        import re
+        from evidence import ROOT
+        from export_photos import named_capture
+        source = (ROOT / "AEGISUITests/AEGISUITests.swift").read_text(encoding="utf8")
+        captures = re.findall(r'\bphoto\("([^"]+)"', source)
+        self.assertTrue(captures)
+        for prefix in ("audit-interrupted-", "audit-missing-", "audit-unreachable-", "audit-incomplete-"):
+            self.assertTrue(any(name.startswith(prefix) for name in captures), prefix)
+        self.assertEqual([name for name in captures if not named_capture(name)], [])
+        for automatic in ("Screen Recording.mov", "Screenshot.png", "Failure Screenshot"):
+            self.assertFalse(named_capture(automatic))
+
     def test_preview_matches_app_rules(self):
         import subprocess
         import sys
