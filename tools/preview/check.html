@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEGIS · Check a message · Browser preview</title>
+<style>
+:root{--paper:#f5f3ee;--card:#fff;--ink:#16202a;--quiet:#4a5560;--aegis:#0b5d63;--line:#7f878e;--caution:#8a4b08;--alert:#a3241c;--accentSoft:#e0efee;--cautionSoft:#fbf0dc;--alertSoft:#fbe7e4}
+*{box-sizing:border-box}
+body{margin:0;background:#e7e5df;color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.banner{background:#2a1a08;color:#fbe9d2;text-align:center;padding:10px 16px;font-size:15px}.banner b{color:#fff}.banner a{color:#ffd59c}
+.layout{display:grid;grid-template-columns:minmax(330px,420px) minmax(260px,380px);gap:36px;justify-content:center;padding:28px 18px 60px;align-items:start}
+.device{background:#111;border-radius:54px;padding:12px;box-shadow:0 30px 60px -25px rgba(0,0,0,.45)}
+.screen{background:var(--paper);border-radius:44px;height:840px;max-height:calc(100vh - 110px);min-height:640px;overflow:auto;padding:18px 18px 40px}
+.bar{text-align:center;font-weight:600;padding:16px 0 10px}
+h1{font-size:30px;line-height:1.12;margin:6px 0 8px}
+h2{font-size:22px;margin:22px 0 6px}
+.q{color:var(--quiet)}
+textarea{width:100%;min-height:130px;font:inherit;font-size:19px;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
+textarea:focus{outline:none;border:2.5px solid var(--aegis)}
+.row{display:flex;gap:10px;margin:12px 0}
+.btn{font:inherit;font-size:18px;font-weight:600;border-radius:18px;padding:14px;cursor:pointer;width:100%;min-height:52px;display:flex;gap:8px;align-items:center;justify-content:center;transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.main{background:var(--aegis);color:#fff;border:0}
+.quiet{background:var(--card);color:var(--aegis);border:1.5px solid var(--line);font-weight:500}
+.btn:focus-visible,.sign:focus-visible,.ex:focus-visible{outline:4px solid #f2b13b;outline-offset:2px}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ex{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;cursor:pointer;color:var(--ink)}
+.header{border-radius:24px;padding:20px;margin-top:20px;border:1.5px solid;animation:rise .45s ease}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.header .t{display:flex;gap:12px;align-items:baseline;font-size:28px;font-weight:700}
+.header .t .ic{font-size:26px;display:inline-block;animation:bounce .6s ease .1s}
+@keyframes bounce{0%,100%{transform:none}40%{transform:scale(1.25)}70%{transform:scale(.92)}}
+.meter{display:flex;gap:6px;margin:14px 0}
+.meter span{flex:1;height:12px;border-radius:6px;background:rgba(127,135,142,.35);transition:background .45s cubic-bezier(.3,1.6,.5,1)}
+.marked{background:var(--card);border-radius:18px;padding:16px;font-size:19px;line-height:1.55}
+mark{border-radius:4px;padding:0 2px;text-decoration:underline;transition:background .25s,color .25s}
+.sign{display:block;width:100%;text-align:left;font:inherit;background:var(--card);border:3px solid transparent;border-radius:20px;padding:16px;margin:10px 0;cursor:pointer;color:var(--ink);transition:border-color .2s}
+.sign[aria-pressed=true]{border-color:var(--aegis)}
+.sign b{font-size:19px;display:flex;justify-content:space-between}
+.sign i{font-style:normal;color:var(--quiet);display:block;margin:4px 0}
+.card{background:var(--card);border-radius:20px;padding:16px;margin:10px 0}
+.addr{font-size:19px;word-break:break-all}
+.addr .pre{color:var(--quiet)}
+.finding{margin-top:10px}
+.finding b{display:block}
+.hidden{display:none}
+aside{position:sticky;top:20px}
+aside .card{font-size:15.5px;border-left:5px solid var(--caution)}
+aside h2{margin-top:0;font-size:20px}
+@media (max-width:820px){.layout{grid-template-columns:1fr}.device{border-radius:0;padding:0;background:none;box-shadow:none}.screen{border-radius:0;height:auto;max-height:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+html{color-scheme:light}body{background:var(--paper);font-size:18px}
+.banner{background:var(--aegis);color:var(--paper);padding:14px}.banner b,.banner a{color:inherit}
+.layout{grid-template-columns:minmax(0,440px) minmax(0,344px);gap:40px}
+.device{border-radius:39px;background:var(--card);padding:0;box-shadow:0 10px 42px -17px #14252641}
+.screen{height:auto;max-height:none;overflow:visible;padding:24px;background:transparent;overflow-wrap:anywhere}
+.bar{display:flex;gap:8px;align-items:center;color:var(--aegis);font-weight:700;font-size:17px;padding:0 0 16px;letter-spacing:.08em}
+h1{font-size:2rem;letter-spacing:-.025em}.ex{min-height:46px;font-size:1rem;padding:8px 14px}
+.row{align-items:center;justify-content:space-between;margin:0 0 6px;font-weight:600}
+textarea{min-height:142px;margin-bottom:8px;background:var(--paper)}
+.btn{margin:8px 0;line-height:1.35}.quiet{text-align:left}
+#clear,#close{border:0;background:transparent;font:inherit;color:var(--aegis);min-height:48px;padding:6px 12px;cursor:pointer}
+#clear{text-decoration:underline}#error{color:var(--alert)}
+:focus-visible,.btn:focus-visible,.sign:focus-visible,.ex:focus-visible{outline:3px solid var(--aegis);outline-offset:3px}
+#out{--t:var(--aegis);--s:var(--accentSoft)}
+#out[data-level="1"]{--t:var(--caution);--s:var(--cautionSoft)}
+#out[data-level="2"],#out[data-level="3"]{--t:var(--alert);--s:var(--alertSoft)}
+.header{background:var(--s);border-color:var(--t);margin:20px 0}.header h2{margin:0;scroll-margin-top:44px}
+.meter .filled{background:var(--t)}
+.marked,.sign,#out .card{background:var(--paper);white-space:pre-wrap;overflow-wrap:anywhere}
+.sign[aria-pressed=true] b::after{content:" ✓"}
+mark{background:var(--s);color:var(--ink)}mark.selected{background:var(--t);color:var(--card)}
+aside .card{border:none;padding:24px;border-radius:28px;font-size:1.07rem}
+aside .q{font-size:1rem}
+dialog{width:min(92vw,480px);max-height:86vh;border:0;border-radius:28px;padding:22px;background:var(--card);color:inherit}
+dialog::backdrop{background:#0716159e}dialog .row{position:sticky;top:-22px;background:var(--card);padding:12px 0}
+dialog h2{margin:0}dialog h3{scroll-margin-top:72px}.step{display:flex;gap:14px;cursor:pointer;border-top:1px solid var(--line);padding:16px 0}.step span{display:block}.step input{width:26px;height:26px;accent-color:var(--aegis);flex:none}
+@media(max-width:820px){.layout{grid-template-columns:minmax(0,1fr);max-width:530px;margin:auto;padding:12px;gap:16px}.screen{padding:20px}.device{border-radius:24px}aside{position:static}}
+@media(prefers-color-scheme:dark){html{color-scheme:dark;--paper:#111d21;--ink:#faf8f3;--card:#202d31;--aegis:#96e1db;--line:#919d9e;--quiet:#c5d1d3;--alert:#ffb5ab;--alertSoft:#4b2526;--caution:#ffd185;--cautionSoft:#4b361d;--accentSoft:#203e40}.main,.ex[aria-pressed=true]{color:var(--paper)}}
+.ex[aria-pressed=true],.main{background:var(--aegis);color:var(--paper)}
+</style>
+</head>
+<body>
+<div class="banner" role="note"><b>AEGIS · Browser preview</b> &nbsp; Practice with fictional messages. &nbsp; <a href="index.html">Native gallery →</a></div>
+<main class="layout">
+  <div class="device"><div class="screen">
+    <div class="bar"><svg width="25" height="27" viewBox="0 0 28 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2 3 6v8c0 6 6 11 11 14 5-3 11-8 11-14V6Z"/><path d="M9 13h10m-10 4h6" stroke-linecap="round"/></svg> AEGIS</div>
+    <h1>Check a message</h1>
+    <p class="q">Choose an example or type a message. Leave out passwords, codes and private details.</p>
+    <div class="examples" role="group" aria-label="Fictional examples">
+      <button class="ex" data-t="USPS: your parcel is on hold. Pay the $1.99 fee at usps-redelivery.example/pay within 24 hours.">Parcel fee</button>
+      <button class="ex" data-t="Hi Mum, I dropped my phone, this is my new number. Can you send $300 for rent today? Please don't tell Dad.">New number</button>
+      <button class="ex" data-t="Apple ID: your account has been suspended. Verify your account at https://apple.com.account-help.example/verify immediately.">Account locked</button>
+      <button class="ex" data-t="Microsoft support: your computer is infected. Install AnyDesk so we can fix it, or call 0800 555 0199.">Tech support</button>
+      <button class="ex" data-t="See you at lunch on Sunday! Bring the photos.">Lunch plans</button>
+    </div>
+    <div class="row"><label for="msg">Message</label><button id="clear">Clear</button></div>
+    <textarea id="msg" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type or paste the message here" aria-describedby="error"></textarea>
+    <div id="error" role="alert"></div>
+    <button class="btn main" id="look">Show me what to notice</button>
+    <button class="btn quiet help">I already replied, tapped or paid</button>
+    <div id="out"></div>
+    <button class="btn quiet" id="again" hidden>Check another message</button>
+  </div></div>
+  <aside><div class="card">
+    <h2>Take a moment</h2>
+    <p>You can stop the conversation. If a message asks for money or a code, check with the person or company using a number you already trust.</p>
+    <p>Try <strong>Parcel fee</strong>, then choose a warning sign. Its words will stand out in the message. You can also check off recovery steps.</p>
+    <p class="q">This local preview uses English rules adapted from the Swift app. A low level cannot establish who sent a message. Links stay closed. The checker stores no history.</p>
+    <p class="q">The SwiftUI app also offers screenshot reading, spoken guidance and the option to review a saved number before opening Phone or Messages.</p>
+  </div></aside>
+</main>
+<dialog aria-labelledby="recoveryTitle">
+  <div class="row"><h2 id="recoveryTitle">What happened?</h2><button id="close">Close</button></div>
+  <p>Take one step at a time. You can pick another situation if more than one applies.</p>
+  <div id="choices"></div>
+</dialog>
+<script src="rules.js"></script>
+<script src="checker.js"></script>
+<script>
+const $ = s => document.querySelector(s), R = AEGIS_RULES;
+const msg = $("#msg"), out = $("#out"), dialog = $("dialog");
+const add = (p, tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  p.append(node);
+  return node;
+};
+const focusOn = node => {
+  node.tabIndex = -1;
+  node.focus({preventScroll:true});
+  node.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+};
+function reset(clear) {
+  if (clear) msg.value = "";
+  $("#error").textContent = "";
+  out.replaceChildren();
+  $("#again").hidden = true;
+  $(".help").hidden = false;
+  document.querySelectorAll(".ex").forEach(b=>b.setAttribute("aria-pressed",String(msg.value === b.dataset.t)));
+}
+document.querySelectorAll(".ex").forEach(b=>b.onclick = () => { msg.value = b.dataset.t; reset(false); });
+msg.oninput = () => reset(false);
+$("#clear").onclick = $("#again").onclick = () => {reset(true); msg.focus();};
+addEventListener("pagehide",()=>{reset(true);dialog.close();$("#choices").replaceChildren();});
+function choose(){
+  const area = $("#choices");
+  area.replaceChildren();
+  for (const [situation,steps] of Object.entries(R.recovery)) {
+    const button = add(area,"button",situation,"btn quiet");
+    button.onclick = () => {
+      area.replaceChildren();
+      const back = add(area,"button","← Choose another situation","btn quiet");
+      back.onclick = () => {choose(); area.firstElementChild.focus();};
+      const title = add(area,"h3",situation);
+      const progress = add(area,"p","", "q");
+      progress.setAttribute("role","status");
+      const update = () => progress.textContent = area.querySelectorAll("input:checked").length + " of " + steps.length + " steps checked";
+      for(const [name,detail] of steps){
+        const label = add(area,"label","","step");
+        const box = add(label,"input");
+        box.type = "checkbox";
+        box.onchange = update;
+        const column = add(label,"span");
+        add(column,"b",name);
+        add(column,"span",detail);
+      }
+      update();
+      focusOn(title);
+    };
+  }
+}
+function recover(){ choose(); dialog.showModal(); dialog.scrollTop=0; }
+$(".help").onclick = recover;
+$("#close").onclick=()=>dialog.close();
+function render(a) {
+  const L = a.level;
+  out.replaceChildren();
+  out.dataset.level = L;
+  const header = add(out,"div","","header");
+  const title = add(header,"h2",a.title,"t");
+  const meter = add(header,"div","","meter");
+  meter.setAttribute("role","img");
+  meter.setAttribute("aria-label","Level of concern " + L + " of 3");
+  for (let i=0;i<3;i++) add(meter,"span","",i<L?"filled":"");
+  add(header,"div",a.advice);
+  if(a.truncated) add(header,"p","Only the first part was checked. Check the rest separately.");
+  if(a.links.length===8) add(header,"p","Only the first eight different addresses were checked.");
+  add(out,"button","I already replied, tapped or paid","btn quiet").onclick=recover;
+  if(a.links.length || a.cues.length) {
+    add(out,"h2","Words to notice");
+    const marked = add(out,"div","","marked");
+    // Find ranges in the original text. Do not search or interpolate HTML.
+    const ranges = [];
+    for (const c of [...a.cues, ...a.links.map(l=>({quote:l.original,kind:"link"}))]) {
+      const i = a.text.indexOf(c.quote);
+      if(i >= 0 && c.quote.length) ranges.push({i, end:i+c.quote.length, kind:c.kind});
+    }
+    const points = [...new Set([0,a.text.length,...ranges.flatMap(r=>[r.i,r.end])])].sort((x,y)=>x-y);
+    for(let j=0;j<points.length-1;j++){
+      const start = points[j], s = a.text.slice(start,points[j+1]);
+      const active = ranges.filter(r=>r.i<=start && r.end>start);
+      if(active.length) add(marked,"mark",s).dataset.keys = active.map(r=>r.kind).join(" ");
+      else marked.append(document.createTextNode(s));
+    }
+    if(a.cues.length) add(out,"h2","Things to notice");
+    for(const cue of a.cues) {
+      const btn = add(out,"button","","sign");
+      btn.setAttribute("aria-pressed","false");
+      add(btn,"b",R.titles[cue.kind]);
+      add(btn,"i","“"+cue.quote+"”");
+      add(btn,"span",R.explanations[cue.kind]);
+      btn.onclick=()=>{
+        const on = btn.getAttribute("aria-pressed")!=="true";
+        out.querySelectorAll(".sign").forEach(b=>b.setAttribute("aria-pressed",String(on && btn===b)));
+        marked.querySelectorAll("mark").forEach(m=>m.classList.toggle("selected",on && m.dataset.keys.split(" ").includes(cue.kind)));
+        if (on) marked.querySelector(".selected")?.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      };
+    }
+  }
+  if(a.links.length) {
+    add(out,"h2","Addresses in this message");
+    add(out,"p","The bold part is a clue. AEGIS did not open these addresses and cannot verify who runs a site or where a link ends.","q");
+    for(const l of a.links) {
+      const card = add(out,"div","","card"), address = add(card,"div","","addr");
+      add(address,"span",l.prefix,"pre");
+      add(address,"b",l.destination);
+      for (const f of l.findings) {
+        const finding = add(card,"div","","finding");
+        add(finding,"b",R.signs[f.sign]);
+        add(finding,"div",f.detail);
+        add(finding,"div",R.signExplanations[f.sign],"q");
+      }
+    }
+  }
+  const tip=add(out,"div","","card");
+  add(tip,"b","A way to check");
+  add(tip,"div","Open the organization’s own app, or call the number on your card or bill. For a family message, call the number you already know.");
+  $(".help").hidden=true;
+  $("#again").hidden=false;
+  focusOn(title);
+}
+$("#look").onclick = () => {
+  if (!msg.value.trim()) { reset(false); $("#error").textContent="Type a message or choose an example first.";msg.focus();return; }
+  render(AEGISChecker.assess(msg.value));
+};
+reset(true);
+</script>
+</body>
+</html>

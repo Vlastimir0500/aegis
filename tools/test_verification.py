@@ -9,6 +9,50 @@ from native import devices
 
 
 class VerificationTests(unittest.TestCase):
+    def test_every_audit_must_report_success_once(self):
+        from evidence import checkpoints, audit_passed
+        for platform in ("mac", "iphone", "ipad"):
+            expected = [f"AEGIS_AUDIT_OK [{name}]" for name in checkpoints(platform)]
+            audit_passed("\n".join(expected), platform)
+            for bad in (expected[1:], expected + expected[:1], []):
+                with self.assertRaisesRegex(ValueError, "incomplete audit"):
+                    audit_passed("\n".join(bad), platform)
+
+    def test_preview_matches_app_rules(self):
+        import subprocess
+        import sys
+        from evidence import ROOT
+        subprocess.run([sys.executable, ROOT / "tools/preview/generate.py", "--check"], check=True)
+
+    def test_protection_replay_excludes_timing_only(self):
+        from evidence import ROOT, check_protection
+        path = ROOT / "docs/results/protection.json"
+        baseline = json.loads(path.read_bytes())
+        with TemporaryDirectory() as folder:
+            sample = Path(folder) / "protection.json"
+            baseline["microsecondsPerMessage"] *= 2
+            sample.write_text(json.dumps(baseline))
+            check_protection(sample)
+            for field in ("messages", "atLeastStrong", "atLeastWorthChecking"):
+                modified = json.loads(path.read_bytes())
+                modified["corpora"][-1]["labels"]["smishing"][field] -= 1
+                sample.write_text(json.dumps(modified))
+                with self.assertRaises(ValueError):
+                    check_protection(sample)
+            baseline["splitAudit"]["heldOutMatchingTuning"]["smishing"] = 0
+            sample.write_text(json.dumps(baseline))
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                check_protection(sample)
+
+    def test_protection_and_audits_cannot_drop_from_plan(self):
+        from evidence import PORTABLE
+        self.assertIn("protection", PORTABLE)
+        for device in ("mac", "iphone", "ipad"):
+            methods = names(device)
+            self.assertIn("testProtectionFromCheckToSomeoneToAsk", methods)
+            self.assertIn("testAuditMac" if device == "mac" else "testAuditProtection", methods)
+            self.assertEqual(len(set(methods)), len(methods))
+
     def test_requires_every_gate_exactly_once(self):
         with TemporaryDirectory() as folder:
             path = Path(folder)
@@ -88,7 +132,7 @@ class VerificationTests(unittest.TestCase):
 
     def test_cannot_count_partial_engine(self):
         total = source_tests()
-        self.assertGreaterEqual(total, 119)
+        self.assertGreaterEqual(total, 127)
         valid = f"Test run with {total} tests in 14 suites passed"
         self.assertEqual(swift_count(valid), total)
         for log in ("Executed 0 tests, with 0 failures", f"Test run with {total-1} tests passed",
@@ -96,3 +140,53 @@ class VerificationTests(unittest.TestCase):
                     "Test run with 1 test failed\n" + valid, valid + "\n" + valid):
             with self.assertRaises(ValueError):
                 swift_count(log)
+
+    def test_dispatch_only_published_branch_tip(self):
+        from unittest.mock import patch
+        import ci
+        sha = "a" * 40
+        ref = {"ref": "refs/heads/review/dev", "object": {"sha": sha}}
+        with patch.object(ci, "api", return_value=ref) as api:
+            ci.require_remote("review/dev", sha)
+            api.assert_called_once_with("git/ref/heads/review/dev")
+            for branch, revision in [("", sha), ("main", sha), ("review/dev", "b" * 40)]:
+                with self.subTest(branch=branch), self.assertRaises(ValueError):
+                    ci.require_remote(branch, revision)
+
+    def test_cancelled_run_preserves_failure_and_interruption(self):
+        from unittest.mock import patch
+        import ci
+        sha = "a" * 40
+        run = dict(id=77, run_attempt=2, head_sha=sha, status="completed", conclusion="cancelled",
+                   display_title="Verify xcode-27 | iphone | all")
+        cases = names("iphone")[:3]
+        self.assertEqual(classify(dict(conclusion="timed_out")), "timed out")
+        self.assertEqual(classify(dict(conclusion="cancelled"), "Job exceeded the maximum execution time"), "timed out")
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            lines = [f"Test Case '-[AEGISUITests.AEGISUITests {case}]' started." for case in cases]
+            lines.insert(1, lines[0].replace("started", "passed"))
+            lines.insert(3, lines[2].replace("started", "failed"))
+            (path / "iphone.log").write_text("\n".join(lines))
+            self.assertEqual(ci.failed_cases(path), {"iphone": [cases[1]]})
+            self.assertEqual(ci.affected_cases(path, interrupted=True), {"iphone": [cases[2]]})
+            run["html_url"] = "example"
+            responses = [{"workflow_runs": [run]}, run, {"jobs": [dict(id=1, conclusion="cancelled")]},
+                         [], {"artifacts": [dict(name=f"apple-{sha}-2", expired=False)]}]
+            with patch.object(ci, "api", side_effect=responses), patch.object(ci, "gh") as gh, \
+                    patch.object(ci, "download", return_value=path) as download:
+                with self.assertRaisesRegex(ValueError, "cancelled"):
+                    ci.watch(sha, "verify.yml", ["iphone"], [], "xcode-27", 3, "dev")
+                download.assert_called_once_with(run, "apple")
+                gh.assert_not_called()
+
+    def test_recovery_never_combines_attempts(self):
+        from unittest.mock import patch
+        import ci
+        sha = "a" * 40
+        run = dict(id=77, run_attempt=2, head_sha=sha)
+        old = [dict(name=f"apple-{sha}-1", expired=False), dict(name=f"apple-{sha}-2", expired=True),
+               dict(name=f"portable-{sha}-2", expired=False)]
+        with patch.object(ci, "api", return_value={"artifacts": old}), patch.object(ci, "download") as download:
+            ci.recover(run, "apple")
+            download.assert_not_called()

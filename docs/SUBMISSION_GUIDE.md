@@ -35,6 +35,10 @@ The [Challenge page](https://developer.apple.com/swift-student-challenge/) gives
 - [ ] Respect licenses, credit third-party material, explain its purpose, fully disclose AI use and write the required responses personally.
 - [ ] Complete the [official submission form](https://developer.apple.com/swift-student-challenge/apply) before the deadline. Apple's terms treat submissions as nonconfidential.
 
+## Optional protection walkthrough
+
+Try this separately from the timed story. From Home choose **Check a message → Try an example → A parcel fee**. Choose **Show me what to notice** and tap the payment sign. Read the amount in context, then say how you would check the charge without using that link. Choose **I already replied, tapped or paid** and the card or payment option. Mark the first step only in this fictional rehearsal. Never dial a real number for a demo. Return Home and try Asha’s story to practice choosing a separate route as the layout changes.
+
 ## Evidence to keep separate
 
 The repository's local, native and accessibility checks are engineering safeguards for AEGIS. Apple does not prescribe this particular CI suite. A targeted diagnostic, a run with Xcode 26 or a simulation cannot certify the final build. See [native options](NATIVE_OPTIONS.md) and [the benchmark limits](BENCHMARKS.md).

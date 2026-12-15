@@ -86,6 +86,14 @@ def sources():
         require(data["sourceLanguage"] == "en", catalog)
         for key, entry in data["strings"].items():
             require(key.strip() and entry.get("extractionState") != "stale", f"Review {key!r}")
+    # Only hand off a separately reviewed number. Revisit any new action,
+    # URL payload or delivery of checked text to another app.
+    urls = re.findall(r'URL\(string: "([^"]*)"\)', code)
+    require(sorted(urls) == [r"sms:\(number)", r"tel:\(number)"], "Review external action or contact payload")
+    require(code.count("Link(destination:") == 1 and "channel.destination(for: reviewing)" in code,
+            "Review external links and trusted recipient confirmation")
+    require("Text(verbatim:" in code and "coverageNote" in code and "spokenSummary" in code,
+            "Review guidance for private or partial messages")
     for name in re.findall(r'Color\("(\w+)"\)', code):
         require(name in generator.COLORS, f"Missing color {name}")
     ui = (ROOT / "AEGISUITests/AEGISUITests.swift").read_text(encoding="utf8")

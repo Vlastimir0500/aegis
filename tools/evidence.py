@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PORTABLE = ("structure", "contrast", "tooling", "parse", "swift-tests", "release", "planner", "benchmark", "replay")
+PORTABLE = ("structure", "contrast", "tooling", "parse", "swift-tests", "release", "protection", "planner", "benchmark", "replay")
 NATIVE = ("engine", "mac", "ios-build", "iphone", "ipad")
 DEVICES = ("mac", "iphone", "ipad")
 
@@ -22,7 +22,7 @@ def git(*args):
 
 def source_tests():
     n = sum(len(re.findall(r"(?m)^\s*@Test\b", f.read_text(encoding="utf8"))) for f in (ROOT / "Tests").rglob("*.swift"))
-    check(n >= 119, "Missing engine tests")
+    check(n >= 127, "Missing engine tests")
     return n
 
 
@@ -30,7 +30,7 @@ def swift_count(log):
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     counts = re.findall(r"Test run with (\d+) tests? (?:in \d+ suites? )?passed", log)
     check(len(counts) == 1 and int(counts[0]) == source_tests(), "Incomplete Swift Testing run")
-    check(not re.search(r"(?im)\btest .*?\b(?:skipped|failed)\b|[1-9]\d* tests? skipped", log), "Skipped engine test")
+    check(not re.search(r"(?im)\btest .*?\b(?:skipped|failed)\b|[1-9]\d* tests? skipped", log), "Skipped or failed engine test")
     return int(counts[-1])
 
 
@@ -39,7 +39,7 @@ def names(device):
     other = "iOS" if device == "mac" else "macOS"
     source = re.sub(r"#if os\(" + other + r"\).*?#endif", "", source, flags=re.S)
     methods = re.findall(r"func (test\w+)\(", source)
-    check(len(methods) >= (10 if device == "mac" else 17), "Missing UI coverage")
+    check(len(methods) >= (11 if device == "mac" else 19), "Missing UI coverage")
     return sorted(methods)
 
 
@@ -52,6 +52,24 @@ def ui_passed(log, device, subset=None):
     return actual
 
 
+def checkpoints(device):
+    source = (ROOT / "AEGISUITests/AEGISUITests.swift").read_text(encoding="utf8")
+    if device == "mac":
+        expected = re.findall(r'try auditPosition\("(mac-[\w-]+)"', source)
+    else:
+        expected = re.findall(r'try audit\("([\w-]+)"\)', source)
+        for scenario, count in (("deliveryMessage", 5), ("videoCall", 5), ("payBill", 5), ("unfamiliarScreen", 3)):
+            expected.extend(f"{scenario}-{n + 1}" for n in range(count))
+    check(len(set(expected)) == len(expected) >= (6 if device == "mac" else 60), "Incomplete audit plan")
+    return sorted(expected)
+
+
+def audit_passed(log, device):
+    actual = sorted(re.findall(r"AEGIS_AUDIT_OK \[([\w-]+)\]", log))
+    expected = checkpoints(device)
+    check(actual == expected, f"{device} incomplete audit evidence. Missing {sorted(set(expected)-set(actual))}")
+
+
 def manifest(folder):
     return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(folder.rglob("*")) if p.is_file() and p != folder / "record.json"}
@@ -62,6 +80,23 @@ def save(folder, results, **extra):
                 clean=not git("status", "--porcelain", "--untracked-files=all"),
                 gates=results, files=manifest(folder), **extra)
     (folder / "record.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
+
+
+def check_protection(path, reference=ROOT / "docs/results/protection.json"):
+    import math
+    def load(file):
+        data = json.loads(file.read_text(encoding="utf8"))
+        elapsed = data.pop("microsecondsPerMessage")
+        check(math.isfinite(elapsed) and elapsed > 0, "Invalid timing")
+        check(data["thresholds"] == {"noSignsFound": 0, "worthChecking": 1, "strongSigns": 3,
+                                     "manyStrongSigns": 6}, "Unexpected protection thresholds")
+        sizes = [sum(g["messages"] for g in c["labels"].values()) for c in data["corpora"]]
+        check(sizes == [5574, 2986, 2985], "Missing reference messages")
+        audit = data["splitAudit"]
+        remaining = sum(g["messages"] for g in audit["heldOutWithoutTuningMatches"]["labels"].values())
+        check(remaining + sum(audit["heldOutMatchingTuning"].values()) == sizes[2], "Invalid overlap")
+        return data
+    check(load(path) == load(reference), "Protection replay differs from reference")
 
 
 def validate(folder, commit, kind):
@@ -77,6 +112,9 @@ def validate(folder, commit, kind):
     if kind == "portable":
         import check_benchmark as bench
         swift_count(read("swift-tests.log"))
+        check(read("protection.log").strip() == "Protection fixture passed", "Incomplete protection fixture")
+        if record.get("corpora"):
+            check_protection(folder / "protection.json")
         check(re.search(r"Ran [1-9]\d* tests?", read("tooling.log")) and "OK" in read("tooling.log") and "skipped=" not in read("tooling.log"),
               "Tooling tests must complete without skips")
         check("activation" in read("planner.log") and "logistic" in read("planner.log"), "Incomplete planner report")
@@ -89,7 +127,12 @@ def validate(folder, commit, kind):
               "Missing iOS build confirmation")
         for device in DEVICES:
             ui_passed(read(device + ".log"), device)
-            for shot in ("01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words", "35-recovery-steps"):
+            audit_passed(read(device + ".log"), device)
+            required = ["01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words",
+                        "35-recovery-steps", "36-someone-to-ask", "37-iphone-protection"]
+            if device != "mac":
+                required.extend(["32-no-cues", "38-largest-protection", "39-dark-protection"])
+            for shot in required:
                 pics = list((folder / device).glob(shot + "*.jpg"))
                 check(pics and all(p.read_bytes()[:3] == b"\xff\xd8\xff" for p in pics), f"Missing {device} {shot}")
     return record

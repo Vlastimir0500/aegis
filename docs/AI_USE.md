@@ -47,6 +47,10 @@ Claude (Anthropic), through Claude Code, 15 December 2026, continued from Codex'
 
 Git account names identify the committing account. They do not establish human authorship. These AI contributions are substantial. No contest essays were written here. No AI change is attributed to the student.
 
+## OpenAI Codex follow-up on the protection branch
+
+At the owner’s request, Codex continued Claude Code’s existing development branch and browser preview. It revised the message checker, payment quotations, Unicode limits, private speech, recovery content, trusted-person confirmation, accessibility layouts, examples, audit navigation, test coverage and failure handling. It recovered historical screenshots and logs, measured dataset overlap, added the fixture and corpus replay, and updated the interactive preview, gallery, documentation and engineering report. The work used AI assistance throughout. No AI-generated implementation or analysis is attributed to the student. No participant study or independent human accessibility review was performed.
+
 ## Nobody yet
 
 - Testing with older adults

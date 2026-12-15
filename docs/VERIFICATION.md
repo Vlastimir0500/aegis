@@ -11,18 +11,22 @@ From a Git checkout, run `python tools/local.py` with Python 3.10 or newer and S
 
 The full run requires the Swift Testing count to match all declarations. The seeded comparisons validate all 351 experiment rows. Runtime speed, storage length and an optional historical SMS corpus are excluded from numeric replay. Python tests separately reproduce 16 vertical touch conditions and check table consistency.
 
+The tenth required gate runs the offline `protection-fixture` command. The tooling tests check that the browser preview’s generated rules and 37 checklist steps match the Swift source. Regenerate them with `python tools/preview/generate.py`. With Node installed, run `node tools/preview/test.js` to check the JavaScript port. These browser checks cannot exercise Vision, SwiftUI or system handoff.
+
+For a full historical replay run `python tools/local.py --corpora /path/to/SMSSpamCollection /path/to/Dataset_5971.csv`. Both paths refer to original local files from the [credited sources](PROTECTION.md). The command verifies the source file digests, compiles the current Swift sources, and checks all 11,545 records by aggregate, including duplicate exclusions. Source messages never enter the evidence folder. Reports with current corpus claims require this replay.
+
 ## Native command and CI
 
 Use a clean Mac checkout and run `bash tools/verify.sh`. Each run selects an available iOS runtime supported by its SDK, builds once and tests both device families. A previous output directory is moved into build before execution. Raw result bundles stay on the host. The artifact includes logs, a revision record, versions, simulator destinations and named JPEGs. A separate Mac test checks native accessibility. See [the accessibility matrix](ACCESSIBILITY_REPORT.md).
 
-From a signed-in GitHub CLI checkout already pushed to main, use these commands in order. The watcher can run in a separate terminal while other work continues.
+From a signed-in GitHub CLI checkout already pushed to its remote branch, use these commands in order. The watcher can run in a separate terminal while other work continues.
 
 ```
 python tools/ci.py --portable
 python tools/ci.py
 ```
 
-The watcher reuses a matching SHA and scope, checks the dispatch revision, and refuses conflicting active scopes. GitHub concurrency serializes the native jobs. Only a confirmed unallocated runner with no steps is retried. At most three attempts run, with 60 and 120 seconds of backoff. Use `--attempts 1` during a persistent outage. No assertion or compilation failure triggers an automatic retry. The watcher downloads only the corresponding attempt’s compact evidence and verifies the manifest on reuse. Run `python tools/ci.py --failed-from PATH` after a fix to group failed UI methods by device. A targeted run, an older SDK or a skipped job cannot certify a candidate.
+The watcher defaults to the current branch. Use `--branch dev` for an explicit published ref. It checks the remote tip before dispatch and before retry. Cancelled or timed-out runs can still yield partial logs. The summary separates failed methods from interrupted methods. Neither counts as a pass. The watcher reuses a matching SHA and scope, checks the dispatch revision, and refuses conflicting active scopes. GitHub concurrency serializes the native jobs. Only a confirmed unallocated runner with no steps is retried. At most three attempts run, with 60 and 120 seconds of backoff. Use `--attempts 1` during a persistent outage. No assertion or compilation failure triggers an automatic retry. The watcher downloads only the corresponding attempt’s compact evidence and verifies the manifest on reuse. Run `python tools/ci.py --failed-from PATH` after a fix to group failed UI methods by device. A targeted run, an older SDK or a skipped job cannot certify a candidate.
 
 A diagnostic with `python tools/ci.py --runner macos-26-intel --platforms mac --tests testDrill` uses a different pool. For other hosts and a schema-checked Codemagic configuration, see [native options](NATIVE_OPTIONS.md). No paid capacity is requested.
 
@@ -40,10 +44,12 @@ A diagnostic with `python tools/ci.py --runner macos-26-intel --platforms mac --
 | iPad Air 11-inch M4, iOS 27.2 | Failed after 446.552 s. An idle notification was missing after entering the story, then a snapshot request timed out |
 | Full accessibility and Apple engine suites | Outside this diagnostic scope |
 
-The timing reflects a loaded simulator and automation. It cannot establish a three-minute experience. Follow-up code defers speech initialization and initial cue work, exposes the count explicitly, captures the finale before asserting, records label and value, verifies the story becomes interactive and releases idle CI simulators between families. None of these changes has yet been confirmed by a subsequent Apple run.
+The timing reflects a loaded simulator and automation. It cannot establish a three-minute experience. Follow-up code defers speech initialization and initial cue work, exposes the count explicitly, captures the finale before asserting, records label and value, verifies the story becomes interactive and releases idle CI simulators between families. A [later Linux run](https://github.com/Vlastimir0500/aegis/actions/runs/49439965589) passed on b6e95d7.
+
+[Apple run 49440641797](https://github.com/Vlastimir0500/aegis/actions/runs/49440641797) on 1733fcd reached Xcode 27.2. All 102 engine tests, nine Mac interactions and the iOS build succeeded. A missing Home description failed the Mac audit. Four iPhone methods failed and a fifth was interrupted. iPad did not start. The cancelled run yielded 27 Mac JPEGs but no complete record. See [accessibility findings](ACCESSIBILITY_REPORT.md). No passing native evidence from that revision can certify later changes.
 
 ## Packaging
 
-Use `python tools/package.py --portable PORTABLE_DIRECTORY --native APPLE_DIRECTORY` with the two output folders. Defaults are `build/portable` and `out`. The archive is written atomically from the exact Git commit only after matching complete records, logs, tests, screenshots, replay data, project membership, CRC, archive revision and size checks. Input folders must come directly from trusted runs. The digest manifest detects damage and mix-ups. It is not a digital signature. A block does not delete a pre-existing archive. Always check the embedded commit and independently confirm authorship and the current contest terms.
+Use `python tools/package.py --portable PORTABLE_DIRECTORY --native APPLE_DIRECTORY` with the two output folders. Defaults are `build/portable` and `out`. The archive is written atomically from the exact Git commit only after matching complete records, logs, tests, explicit audit checkpoint receipts, screenshots including protection, replay data, project membership, CRC, archive revision and size checks. Input folders must come directly from trusted runs. The digest manifest detects damage and mix-ups. It is not a digital signature. A block does not delete a pre-existing archive. Always check the embedded commit and independently confirm authorship and the current contest terms.
 
 For manual inspection, extract the ZIP into an empty folder, open the Xcode project, rerun the demo offline and verify Dynamic Type, VoiceOver, motion, contrast and timing on real hardware. No technical gate grants competition eligibility.

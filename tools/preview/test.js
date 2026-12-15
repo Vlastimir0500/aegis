@@ -1,0 +1,23 @@
+// Runs without a browser or installed dependencies. Use only the bundled fictional examples.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+require("./rules.js");
+require("./checker.js");
+const {assess} = globalThis.AEGISChecker;
+const html = fs.readFileSync(path.join(__dirname, "check.html"), "utf8");
+const items = Array.from(html.matchAll(/data-t="([^"]+)"/g), m => assess(m[1]));
+assert.deepEqual(items.map(x => x.score), [7, 5, 8, 4, 0]);
+assert.deepEqual(items.map(x => x.level), [3, 2, 3, 2, 0]);
+assert.equal(items[0].cues.find(x => x.kind === "payment").quote, "Pay the $1.99");
+assert.equal(items[2].links[0].destination, "account-help.example");
+assert.match(items[4].advice, /does not prove who sent it/);
+assert.equal(assess("x".repeat(5001)).truncated, true);
+assert.equal(assess("Pay the $1\u202e.99").cues[0].quote, "Pay the $1.99");
+assert.equal(assess(Array.from({length:10}, (_,n) => "item"+n+".example").join(" ")).links.length, 8);
+const groups = Object.values(globalThis.AEGIS_RULES.recovery);
+assert.deepEqual(groups.map(x=>x.length),[4,4,4,4,5,6,5,5]);
+assert.ok(groups.every(s => s.at(-1)[0] === "Tell someone you trust"));
+for(const m of items) for(const c of m.cues) assert.ok(m.text.includes(c.quote));
+assert.doesNotMatch(html, /innerHTML|localStorage|sessionStorage|fetch\(|XMLHttpRequest/);
+console.log("Preview passed. Five examples, quoted amounts, limits, eight recovery paths and 37 steps.");

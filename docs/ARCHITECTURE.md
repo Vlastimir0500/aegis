@@ -36,7 +36,10 @@ speech, highlight, demonstration
 | `IndependenceIndex` | Scoring of finished attempts |
 | `Variation` | Layout, wording, order, and brand changes |
 | `ScenarioLibrary` | All fictional content |
-| `ScamAwareness` | Cue rules, practice scoring |
+| `ScamAwareness` | Bounded text normalization, ten cue categories, drill metrics and rehearsal suggestions |
+| `LinkInspector` | Inert text analysis of up to eight distinct addresses using a limited set of suffixes and organization names |
+| `MessageCheck` | Combines cue weights with the strongest address finding, reports coverage limits and prepares speech without message text |
+| `Recovery` | Eight recovery paths, plain-language actions and validation for trusted numbers |
 | `RehearsalSession` | State machine joining the above |
 | `Story` | Which four phones the introduction shows. No results |
 
@@ -82,3 +85,11 @@ The model opens SwiftData with CloudKit disabled. It decodes both stored values 
 ## Verification boundaries
 
 The portable library shares the app’s Core files. Windows can compile them directly with Swift Testing and the Swift toolchain’s MSVC support. SwiftPM is the Linux path. These builds never link SwiftUI. Only Xcode compiles the application, executes XCTest and captures the device screenshots. See [verification](VERIFICATION.md) for the evidence contract.
+
+## Protection flow
+
+Home leads to the checker, recovery steps and saved people. The checker can read a local example, an explicit paste or a user-selected screenshot. Local Vision recognition is cancellable and cannot replace an intervening edit. The summary uses the same assessment as the signs and address breakdown. All text is inert. A rehearsal receives a scenario identifier only. Messages and concern levels do not affect mastery.
+
+A separately saved number is rechecked against the trusted list on the review sheet. A system link is created only for the numeric call or text destination. Cancel returns without any system handoff. See the privacy report for OS storage and backup boundaries.
+
+The optional browser demonstration lives in `tools/preview`. Its generated lists and instructions follow the Swift sources. JavaScript regular expressions and its 5,000 UTF-16-unit limit can behave differently from Swift Unicode matching. The preview does not run Vision or the adaptive Swift engine.

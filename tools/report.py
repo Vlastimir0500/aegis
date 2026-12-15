@@ -20,7 +20,7 @@ TEAL, DARK, GRAY, LIGHT, RUST, SOFT = "#075F62", "#152731", "#425864", "#DBEBE7"
 DIAG = "51f7f5eb6b4baac57919164ea4e94160dcf6533e"
 URL = "https://github.com/Vlastimir0500/aegis/actions/runs/"
 W, H = 595, 842
-PAGES = 6
+PAGES = 7
 
 
 def protection_rows(data):
@@ -40,7 +40,8 @@ def protection_rows(data):
 def render(portable, native, diagnostic, output):
     sha = git("rev-parse", "HEAD")
     check(not git("status", "--porcelain"), "Use a clean checkout")
-    validate(portable, sha, "portable")
+    record = validate(portable, sha, "portable")
+    check(record.get("corpora") is True, "Run tools/local.py --corpora UCI MISHRA for measured results")
     verified = native is not None
     if verified:
         validate(native, sha, "native")
@@ -51,9 +52,13 @@ def render(portable, native, diagnostic, output):
         check(record["commit"] == DIAG and record["files"] == manifest(diagnostic), "Wrong diagnostic evidence")
         shots = diagnostic
     data = json.loads((portable / "benchmark.json").read_text(encoding="utf8"))
-    guard = json.loads((ROOT / "docs/results/protection.json").read_text(encoding="utf8"))
+    guard = json.loads((portable / "protection.json").read_text(encoding="utf8"))
     count = swift_count((portable / "swift-tests.log").read_text(encoding="utf8", errors="replace"))
     rows = protection_rows(guard)
+    audit = guard["splitAudit"]
+    reduced = audit["heldOutWithoutTuningMatches"]["labels"]["smishing"]
+    shared = sum(audit["allMatchingUCI"].values())
+    repeats = sum(audit["heldOutMatchingTuning"].values())
     held = next(r for r in rows if r[0] == "Mishra–Soni held out: smishing")
     calm = next(r for r in rows if r[0] == "Mishra–Soni held out: ordinary")
     for key, file in (("regular", "segoeui"), ("bold", "segoeuib"), ("light", "segoeuil")):
@@ -117,7 +122,7 @@ def render(portable, native, diagnostic, output):
 
     # 1. Purpose and status
     header(1, "Check before you act", "01    /    SUMMARY")
-    para(134, "AEGIS helps older iPhone users with scams. It marks the words in a message that should give pause, shows where each link really goes without opening it, and suggests one next step: ask someone you trust. If something already went wrong, it gives first-aid steps. It also teaches the habit through practice where help steps back.", size=13, step=19)
+    para(134, "A parcel message asks for a small fee. How can you check it without following the link? AEGIS shows older iPhone users the words to question, offers recovery steps and lets them practice a separate way to check. Help fades as they succeed on their own.", size=13, step=19)
     cover = find("iphone", "33-check-link") if verified else find("iphone", "02-story-message")
     if cover:
         picture(cover, 45, 236, 186, 404)
@@ -133,7 +138,7 @@ def render(portable, native, diagnostic, output):
         y = 420 + 64 * j
         label(260, y, number, 25, "bold", TEAL)
         label(260, y + 19, term, 10.5, "regular")
-    note(668, "No verdicts, no uploads", "AEGIS never says a message is safe, because the text alone cannot prove who sent it. Everything runs on the device. No participant study has yet tested whether older adults act on the explanations.", 96)
+    note(668, "What a check can tell you", "AEGIS never says a message is safe, because the text alone cannot prove who sent it. Everything runs on the device. No participant study has yet tested whether older adults act on the explanations.", 96)
     pdf.showPage()
 
     # 2. How a check works
@@ -151,13 +156,13 @@ def render(portable, native, diagnostic, output):
         label(125, y, name, 11.5, "bold", ink)
         label(300, y, rule, 10.5, "regular", GRAY)
     para(362, "Weights: hurry, link, a number to call, claims of identity and offers of something for nothing count 1. Money, secrecy and threats count 2. Codes or passwords, remote access and a deceptive address count 3. Only the strongest address sign counts.", size=11.2, step=15.5)
-    section(448, "Where a link really goes")
+    section(448, "What the address suggests")
     rect(45, 466, 505, 58, "#F1F4F6", 8)
     label(62, 501, "apple.com.", 18, "light", GRAY)
-    label(62 + metrics.stringWidth("apple.com.", "light", 18), 501, "account-help.top", 18, "bold", "#A3241C")
-    label(330, 501, "/verify", 18, "light", GRAY)
-    para(546, "AEGIS splits the address as text. Only the part before the ending decides who runs the site, so it is drawn in bold. It names borrowed and lookalike names, letters from other alphabets, hidden destinations after an @, numeric addresses and shorteners. Nothing is fetched, so no website learns the address was checked.")
-    note(660, "What iOS does and does not allow", "Apps cannot read Messages or calls. AEGIS checks what the person pastes or chooses as a screenshot. It explains and links to the iPhone's own Screen Unknown Senders, Filter Spam and call screening instead of shipping a duplicate filter or an invented caller list.", 104)
+    label(62 + metrics.stringWidth("apple.com.", "light", 18), 501, "account-help.example", 18, "bold", "#A3241C")
+    label(352, 501, "/verify", 18, "light", GRAY)
+    para(546, "The checker estimates the part in bold using a short list of address endings. A familiar name on the left can be misleading. AEGIS never opens the link and cannot confirm ownership or follow redirects. The example uses a reserved domain.")
+    note(660, "What the checker reads", "Only the text you bring in is checked. Local recognition reads a chosen screenshot. The app explains when it checks just part of a long message or reaches eight addresses. Spoken summaries omit the actual message, codes and addresses.", 104)
     pdf.showPage()
 
     # 3. The screens
@@ -174,12 +179,12 @@ def render(portable, native, diagnostic, output):
         check(path is not None, "Missing screenshot " + name)
         picture(path, x, 190, 160, 348)
         label(x, 562, caption, 10, "bold", TEAL)
-    para(600, "Next steps sit under every result: text or call the trusted person with the message attached, hear the result read aloud, open first aid, or practice the matching task. Haptics mark a strong result. Motion is removed when Reduce Motion is on.", size=11.5, step=16)
+    para(600, "The protection flow offers five examples, an explanation with marked words and eight recovery checklists. A separate review screen shows the trusted name and number before a system handoff. Only the number goes to the other app. AEGIS never attaches the message or screenshot.", size=11.5, step=16)
     pdf.showPage()
 
     # 4. Outside data
-    header(4, "Measured on messages it never saw", "04    /    EVIDENCE")
-    para(132, "Two public, labelled SMS corpora (CC BY 4.0). Rules were revised while reading even rows of the Mishra–Soni set only. Its odd rows and the whole UCI set were used only to measure.")
+    header(4, "What the message checks found", "04    /    EVIDENCE")
+    para(132, "The replay covered 11,545 historical English messages. The original developer tuned rules on even-indexed Mishra–Soni rows. The table uses the reserved odd rows and UCI. The two collections overlap.")
     label(45, 205, "Messages", 10, "bold", GRAY)
     label(330, 205, "Second look or higher", 10, "bold", GRAY)
     label(465, 205, "Strong or higher", 10, "bold", GRAY)
@@ -192,8 +197,12 @@ def render(portable, native, diagnostic, output):
         label(425, y, f"{100 * share:.1f}%", 10.5, "bold")
         label(465, y, f"{100 * strong / n:.1f}%", 10.5, "regular")
     y0 = 232 + 27 * len(rows) + 20
-    para(y0, "The six original cues marked 37.5% of UCI spam. Cues for a number to call and offers of something for nothing account for most of the gain. About one ordinary message in 60 is marked worth a second look. The strong level is rare on ordinary texts but also misses most smishing, so a low level must never reassure.", size=11.3, step=15.5)
-    note(668, "Limits of this evidence", "Both corpora are old and English. Modern toll and bank texts are under-represented, and address signs fire on at most about 2% of any class. The address checks rest on constructed unit tests. No person has used AEGIS in a study.", 96, RUST)
+    para(y0, "A second look means at least one clue was found. Only 46 of 331 phishing messages reached a strong warning. The other 285 still carried the phishing label. A low score cannot reassure the reader.", size=11.3, step=15.5)
+    section(510, "How much did duplicate messages matter?")
+    para(535, f"{repeats} reserved rows matched text in the tuning set. After removing them, {reduced['atLeastWorthChecking']} of {reduced['messages']} phishing messages still raised a clue. Of these, {reduced['atLeastStrong']} reached the strong threshold. Across all Mishra–Soni rows, {shared:,} also appeared in UCI. This rules out counting the two sets as independent replications.", size=11.5, step=16)
+    link(45, 628, "UCI SMS Spam Collection", "https://archive.ics.uci.edu/dataset/228/sms+spam+collection")
+    link(267, 628, "Mishra and Soni · SMS Phishing Dataset", "https://doi.org/10.17632/f45bkkt8pr.1")
+    note(668, "Limits of this evidence", "These historical collections cannot establish performance on current iPhone messages. Near duplicates may remain. The rows measure the behavior of the checker. No participant study has measured whether the explanations prevent losses.", 96, RUST)
     pdf.showPage()
 
     # 5. Practice
@@ -221,7 +230,7 @@ def render(portable, native, diagnostic, output):
     # 6. Verification and authorship
     header(6, "Verification, privacy and authorship", "06    /    DELIVERY")
     section(146, "What ran")
-    lines = [("Portable", f"Nine gates passed for this commit: structure, contrast, tooling, Apple syntax, {count} Swift tests, release build, planner, benchmark and replay.")]
+    lines = [("Portable", f"Ten gates passed including {count} Swift tests, strict compilation, Apple syntax parsing, an optimized benchmark build, the protection fixture and simulation replay. Both SMS collections were replayed separately.")]
     if verified:
         record = json.loads((native / "record.json").read_text(encoding="utf8"))
         run = record.get("run")
@@ -233,12 +242,24 @@ def render(portable, native, diagnostic, output):
         label(45, y, name, 11, "bold", TEAL)
         y = para(y, text, 140, 410, 11, 15) + 10
     section(y + 14, "Privacy")
-    y = para(y + 40, "Practice, preferences and up to three trusted people stay in one on-device record with CloudKit off. Messages, screenshots and links are examined in memory and cleared on leaving. AEGIS opens no link and contacts nobody. Call and text buttons hand over to the system.", size=11.3, step=15.5)
+    y = para(y + 40, "Practice, preferences and up to three trusted people stay in one on-device record with CloudKit off. Messages, screenshots and links are examined in memory and cleared on leaving. Only a confirmed call or text action can pass the separately saved number to the system. Backups and keyboard history remain outside the app’s control.", size=11.3, step=15.5)
     section(y + 18, "Authorship and the 2027 Challenge")
     y = para(y + 44, "The owner supplied the idea, brief and research report. Claude Code wrote the original prototype and the protection features. OpenAI Codex revised the engine, interface and tooling. Apple requires individual creation, so this project must not be presented as student-authored.", size=11.3, step=15.5)
-    link(45, y + 14, "AI contributions: docs/AI_USE.md", "https://github.com/Vlastimir0500/aegis/blob/main/docs/AI_USE.md")
+    label(45, y + 14, "See docs/AI_USE.md in this revision", 10, "bold", TEAL)
     link(300, y + 14, "Apple’s 2027 terms", "https://developer.apple.com/swift-student-challenge/policy/")
     label(45, 769, "Commit   " + sha, 9, "regular", GRAY)
+    pdf.showPage()
+    header(7, "Apple testing and open questions", "07    /    AUDITS")
+    section(144, "What happened on the earlier builds")
+    para(169, "The first diagnostic on 51f7f5e selected one story test per device. The iPhone finished in 260.5 seconds. Mac failed a step count assertion. iPad timed out waiting for the app. These timings include automation and simulator delays.", size=11.5, step=16)
+    link(45, 235, "14 December 2026   /   Story diagnostic 49346793656", URL + "49346793656")
+    para(272, "The next Xcode 27.2 job on 1733fcd ran all 102 engine tests successfully and built for iOS. Nine Mac interactions passed. The Home audit reported an element with no description. Four iPhone audits failed. Cancellation interrupted a fifth and prevented iPad testing.", size=11.5, step=16)
+    link(45, 357, "15 December 2026   /   Cancelled run 49440641797", URL + "49440641797")
+    section(399, "How to read the audit log")
+    para(424, "The iPhone reported 426 instances of clipping, 120 contrast failures and 80 near misses. Scrolling repeatedly exposed the same content, so these totals cannot identify the number of distinct defects. The checker now compares the positions of content and records audit results by screen.", size=11.5, step=16)
+    section(527, "Required evidence on the protection branch")
+    para(552, "The plan requires 60 named audit checkpoints on each mobile family and six on Mac. It includes maximum text, dark appearance, landscape and protected contact review. The cases sample combinations. A person still needs to try VoiceOver, motion, reach and the three-minute sequence on real devices.", size=11.5, step=16)
+    note(670, "Release decision", "The native evidence supplied for this revision passed the automated checks. Authorship and real-device validation remain separate." if verified else "Hold the release ZIP. The gallery contains 49 historical screenshots from the two runs above. Neither the browser preview nor those images establish how the new screens behave on Apple hardware.", 94, TEAL if verified else RUST)
     pdf.showPage()
     pdf.save()
 

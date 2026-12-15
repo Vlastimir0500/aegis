@@ -142,7 +142,13 @@ W = 2|β| + 4.133·σ
 
 ## 5. Message reading (`ScamAwareness.swift`)
 
-Six kinds of wording are found by fixed rules: hurry, money, codes, claimed identity, links, and secrecy. The output is a list with quotes. There is no score, because a score would be read as a verdict.
+For a normalized English message, let C be the set of distinct matched wording categories and F the address findings. The checker computes
+
+`S = Σ_{c ∈ C} w(c) + max({0} ∪ {v(f) | f ∈ F})`.
+
+Hurry, a link, a callback, impersonation and prizes each add 1. Payment, secrecy and threats each add 2. Credentials and remote access each add 3. A shortened or unusually long sequence of address components has weight 1. The other address signs have weight 3. At most one address weight contributes across the entire message. Repeated cues in one category do not add points. A link can contribute both a wording point and a separate address clue. Empty evidence gives zero.
+
+The four display bands start at 0, 1, 3 and 6. These ordinal heuristics have no probabilistic interpretation. A low score cannot verify a sender. Neither the result nor the text updates the learner model. See [protection measurements](PROTECTION.md) for counts, overlap and limits.
 
 Practice is scored with signal detection theory. With hit rate H and false alarm rate F, log-linear corrected (Hautus 1995):
 

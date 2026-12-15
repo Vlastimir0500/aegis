@@ -1,7 +1,7 @@
 # AEGIS
 **Check a message before you act on it. Get help if something went wrong. Practice until you no longer need the help.**
 
-AEGIS helps older iPhone users with scams. Paste a message or choose a screenshot. AEGIS marks the words that should give you pause and shows where each link really goes, without opening it. It suggests one next step: ask someone you trust, with the message already attached. If you already replied, tapped or paid, it walks you through what to do now. Everything happens on the device. AEGIS never says a message is safe, because nothing can prove that from the text alone.
+AEGIS helps older iPhone users pause when a message asks for money, a password or an urgent reply. Try an example, paste text or choose a screenshot. The app explains warning signs and examines addresses offline. It cannot verify the sender, the owner of a site or the destination after redirects. If you already acted, choose a recovery checklist. You can also review a trusted number before opening Phone or Messages. AEGIS never forwards the checked message.
 
 Behind the checks is a rehearsal engine. Asha, a retired teacher, has received a delivery-fee request. Help her check it on four different fictional phones while the help steps back. Five practice tasks follow: sending money, checking a message, calling family, paying a bill and navigating a new screen. No real payments, messages or accounts are involved. See [protection research and evidence](docs/PROTECTION.md).
 
@@ -15,9 +15,9 @@ AEGIS is a research prototype. The learning results come from simulation. No old
 
 ## Verify
 
-Run `python tools/local.py` from a checkout with Python 3.10+ and Swift 6.4.3. Use `python3` on hosts where needed. This checks the project, assets, static accessibility and offline contracts, tooling tests, syntax in both Apple branches, strict Swift compilation, all engine tests, a release build, the design planner run and a fresh seeded benchmark replay. See the [verification guide](docs/VERIFICATION.md) for Windows, WSL, CI and release instructions.
+Run `python tools/local.py` from a checkout with Python 3.10+ and Swift 6.4.3. Use `python3` on hosts where needed. This checks the project, assets, static accessibility and offline contracts, tooling tests, syntax in both Apple branches, strict Swift compilation, all engine tests, an optimized benchmark build, a protection fixture, the planner run and a fresh seeded benchmark replay. See the [verification guide](docs/VERIFICATION.md) for Windows, WSL, CI and release instructions.
 
-On a Mac, run `bash tools/verify.sh` to build and test the three native targets. **Apple verification remains incomplete.** The first targeted run on 51f7f5e passed on iPhone and failed on Mac and iPad. It used one test per device. Later changes need a new full run. No screenshots or records from another revision qualify for packaging.
+On a Mac, run `bash tools/verify.sh` to build and test the three native targets. **Apple verification remains incomplete.** The [last Apple run](https://github.com/Vlastimir0500/aegis/actions/runs/49440641797) on 1733fcd passed the engine and iOS build. Mac and iPhone audits failed. Cancellation prevented the iPad suite. The protection branch needs its own full run. No screenshots or records from another revision qualify for packaging.
 
 ## Evidence and limitations
 

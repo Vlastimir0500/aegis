@@ -1,49 +1,56 @@
 # Accessibility evidence and review plan
 
-**Release status remains open until the exact candidate passes native verification.** The counts here describe the test source. Check the corresponding run, test logs and screenshots before recording results. A source scan cannot demonstrate that the interface works with VoiceOver or that rendered text fits.
+**The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The historical captures predate the new protection screens. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
-## Evidence from an earlier build
+## Recovered Apple evidence
 
-The [targeted iPhone run on 5e6cc2b](https://github.com/Vlastimir0500/aegis/actions/runs/49302855100) recorded 16 failures in Xcode 27.1. Five involved hit areas, ten involved clipping, and one involved contrast. The audit could not identify the affected elements. Removing the status area in a diagnostic build left a clipping finding. Removing the count left a hit-area finding. These observations implicated the shared guide. They did not identify the cause of every failure.
-
-The review screenshot in that run showed a partly visible Cancel row. That image alone cannot establish the cause of the contrast finding. All three categories require a clean rerun. The code now separates the step count when space is limited, treats the dots as decoration next to a written status, and retains full contrast during presses. A candidate fix is a reason to retest.
-
-The [Xcode 27.2 story diagnostic on 51f7f5e](https://github.com/Vlastimir0500/aegis/actions/runs/49346793656) built the iOS targets and passed one iPhone interaction test. Mac failed the final count assertion. iPad timed out when reading a snapshot. This filtered test did not run the accessibility audits or resolve the earlier 16 findings. The Mac change preserves the exact count check and adds explicit labeling and diagnostic output. The app now defers speech creation. A new run is required.
-
-## Automated coverage
-
-[Apple’s audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) runs with all supported categories. Every reported issue fails, including issues without an identified element and findings near a scroll boundary. The suite has no dismissal list. iOS records the opening viewport, seeks the top of each scroll view, then audits after half-height drags until observed positions stop changing. It fails when the scan reaches its limit or a region is too small to examine. Scroll detection relies on the accessibility tree, so the end of a scan still needs visual corroboration.
-
-The test suite defines **47 iOS audit checkpoints** for each simulator family. Some checkpoints revisit a layout at a different moment. The count does not imply 47 distinct views or a pass. The two launcher checks can see the same state on a slow simulator.
-
-| iOS test group | Checkpoints | What is exercised |
-|---|---:|---|
-| Rehearsal | 11 | Light portrait home, payment introduction, launcher twice, people, keypad, review, final confirmation, summary, progress and explanation |
-| Other rehearsals | 18 | Every first-layout step of delivery (5), video (5), bill payment (5) and unfamiliar prompt (3) with help |
-| Story and messages | 8 | Story opening, cues, break and early finale, message entry, drill, drill feedback and settings |
-| Recovery | 3 | Correction, repeated help and stopped rehearsal |
-| Message results and empty progress | 4 | Empty progress, missing text, no familiar cues, pressure cues |
-| Display configurations | 3 | Largest accessibility keypad, dark delivery message and landscape bill launcher |
-
-The largest-text test checks SwiftUI received accessibility size 5 before completing a payment. Appearance and orientation tests check the active configuration. On Mac, a separate [native audit](https://developer.apple.com/documentation/xcuiautomation/xcuiapplication/performaccessibilityaudit(for:_:)) covers the opening views of Home, Settings, the demonstrated payment launcher and the payee list. It does not sweep all Mac scroll positions.
-
-Nine interaction tests run on all platforms. They include both story outcomes, separation of the story from personal progress, assisted and independent payments, correcting an amount, returning after leaving, stopping, message review and the eight-item drill. Named attachments are evidence for the specific run that produced them. UI tests use in-memory data and disable automatic narration.
-
-## Design review
-
-| Need | Implementation | Check on Apple hardware |
+| Commit and run | What ran | What remains unresolved |
 |---|---|---|
-| Large text and short windows | Semantic fonts, stacking rows, a single scrolling rehearsal when needed and persistent keypad anchors | Inspect long names, amounts, warnings, summary rows, four-phone trail and ring in narrow windows |
-| Contrast | Light, dark and increased-contrast asset variants. Pressed controls gain outlines. The contrast script checks catalog pairs | Inspect actual rendered controls, navigation bars, focus, the pointer and disabled screenshot picker |
-| VoiceOver | Step headings, announced help, target hints, spoken descriptions of the trail and focused results. The app stops synthesized speech when VoiceOver starts | Verify reading order, announcements, interrupted speech and correction recovery with hints on and off |
-| Motor access | Custom practice controls have a 60, 76 or 92 point minimum height. Optional suggestions occur between tasks. System navigation follows platform sizing | Measure width and height, reachability, keyboard focus and unintended touches |
-| Motion | The pointer remains still and step and ring animations are disabled with Reduce Motion | Toggle Reduce Motion mid-session and repeat the story |
-| Pace and comprehension | Help may be requested again. Guidance is written as well as spoken. Actual and planned assistance are distinguished | Try pauses, changed speech speed, audio interruption, leaving and returning |
+| [5e6cc2b on Xcode 27.1](https://github.com/Vlastimir0500/aegis/actions/runs/49302855100) | A targeted iPhone audit reported five hit-area, ten clipping and one contrast failure | The audit supplied no affected elements. Hiding the guide status left clipping. Hiding the count left a hit-area issue. Those diagnostic builds help locate the problem but cannot establish a fix |
+| [51f7f5e on Xcode 27.2](https://github.com/Vlastimir0500/aegis/actions/runs/49346793656) | The iOS test build and a single independent story test on iPhone passed | The Mac count assertion failed. An iPad snapshot timed out. The filter excluded audits |
+| [1733fcd on Xcode 27.2](https://github.com/Vlastimir0500/aegis/actions/runs/49440641797) | All 102 engine tests and the iOS test build passed. Nine Mac interaction tests passed, including both story outcomes. The artifact contains 27 named Mac screenshots | The first Mac audit found an undescribed element on Home. The iPhone 17 log ends during the suite after multiple failures. This artifact has no iPad result |
 
-## Remaining manual matrix
+The last iPhone log contains **426 clipping reports, 120 contrast failures and 80 near misses** from Apple’s audit. A single finding can appear many times as the test scrolls. These figures count log entries. They do not establish the number of distinct defects. Contrast reports include the payment review, bill review and video call, plus the story cues and independence page. Keep every report open until a clean rerun and visual review.
 
-1. On iPhone and iPad, repeat each rehearsal at default and maximum text, portrait and landscape, light and dark, then with Increase Contrast and Reduce Motion. Include iPad compact multitasking widths and Mac window resizing. Inspect every scroll edge and partially visible control. Check all alternate flow steps, mismatched reviews and similar names.
-2. Try the four assistance levels, the quiet offer, a correction, erasing and retyping an amount, stopping before and after a step, repeating, and each larger-button choice. Confirm no pointer obscures a word and no new step leaves its instructions offscreen.
-3. Test all story branches, including skipping before practice. Inspect empty progress, practiced, new-layout and delayed progress, each explanation, all settings, erase confirmation and cancellation, storage failure and relaunch. On Mac, begin a rehearsal in a second window before erasing. Confirm both windows return home and leaving the older rehearsal cannot restore cleared data.
-4. Use fictional input only. Check empty, short, long, non-English and cue-bearing text, screenshot cancellation, disabled reading state, failed recognition, successful recognition, edits during reading and Clear. Exercise both drill responses, both cue outcomes and completion.
-5. Repeat with VoiceOver, Voice Control, Switch Control and Full Keyboard Access. Check speech and haptics on physical hardware. Record commit, OS, device, orientation, text size, assistive settings, reproduction steps, findings and follow-up evidence. User research with older adults is still needed.
+Fourteen scroll scans reached the 40-move guard. Some repeated the same visible words at identical coordinates. A message audit timed out with code `-56` and the stopped-video test could not find its summary heading. Both failures need reproduction. The old Mac log mentions a group before reporting the missing description but does not identify its exact source.
+
+## What to retest
+
+- Inspect Home, Settings and the rehearsal columns for unnamed groups on Mac. The app now labels navigation, controls and scroll regions. Check that each child still has its own name.
+- Inspect the shared guide on every step. The visible count includes “Step”, matches its spoken wording and can move below the status. Confirm the count, assistance status, hint, correction and next action stay readable together.
+- Recheck video details, review facts, cue quotations and progress labels in both appearances. Stronger foreground colors still need rendered contrast checks, including at partially scrolled edges.
+- Stop immediately and again after help appears. Check the visible summary and its accessibility identifier. Compare the text and value reported by macOS.
+- Compare the first and last content on every scrolling page with the audit log. Investigate a stationary control, stalled gesture or missing viewport before accepting the result.
+
+## Automated coverage in source
+
+Ten interaction tests run on each platform. They cover two story outcomes, assisted and independent payment, correction, returning, stopping, message analysis, the drill and the protection path through recovery and a trusted person. The contact test checks that a review identifies the recipient and describes an empty message, then cancels without opening another app. Tests use a disposable in-memory store and disable automatic narration.
+
+Each iPhone and iPad suite requests **19 tests and 60 named audit checkpoints**. Different moments can display the same controls. For example, automatic help can arrive before the first launcher audit.
+
+| iOS group | Checkpoints | Scope |
+|---|---|---|
+| Payment rehearsal | 11 | Light portrait Home, introduction, launcher twice, payee list, keypad, review, confirmation, summary, progress and explanation |
+| Other rehearsals | 18 | Every first-layout step of delivery, video and bill payment, five each, plus three unfamiliar prompt steps |
+| Story and messages | 8 | Story opening, cues, break, early finale, message entry, drill, feedback and settings |
+| Correction and stopping | 3 | Story correction, repeated help and stopped rehearsal |
+| Protection | 9 | Examples, strong concern, recovery menu, ongoing contact steps, empty and saved trusted lists, text review, Home with a saved person and iPhone settings guide |
+| Message results and progress | 4 | Empty progress, missing input, no familiar cues and pressure cues |
+| Display configurations | 7 | Largest Home, protection and keypad, dark protection and delivery, landscape first aid and bill launcher |
+
+The largest-text test checks that SwiftUI received accessibility size 5 and completes a payment. Separate tests check the active appearance and orientation. The **11 Mac tests** include one audit test with six opening viewports covering Home, message result, payment recovery, Settings, the demonstrated payment launcher and the payee list. The Mac test does not sweep all scroll positions.
+
+The tests request [Apple’s full accessibility audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) and return `false` for every reported issue. Findings without elements, near misses and edge findings remain failures. The handler records a description and the element type, identifier, label and frame when available. Inspect both logs and captures.
+
+On iOS the test audits the opening viewport, seeks the top of each exposed scroll view and audits after overlapping half-height drags. It compares visible text and controls by type, name or identifier and vertical position. It allows two points of jitter and ignores ordering changes and moving scroll indicators when deciding whether content moved. This affects navigation only. It never filters audit results. An unobservable area or reaching the movement limit fails the test. A gesture that does not move content can still resemble the end of a page. Manual inspection must verify the bottom and nested regions.
+
+## Device review still required
+
+1. Run every rehearsal on iPhone and iPad at default and maximum text, portrait and landscape, light and dark. Include Increase Contrast, Reduce Motion, compact iPad widths, a hardware keyboard and narrow Mac windows. Inspect each scroll edge and both columns. Look for clipping, overlap, low contrast, obscured focus and controls reachable only by swiping.
+2. Try all four assistance levels, the quiet offer, repeated help, narration on and off, the three button heights of 60, 76 and 92 points, and a declined size suggestion. Check actual width and height, including navigation, keypad, small icons, disabled controls and the pressed state. Try similar names, an incorrect amount, erase, correction, stopping and resuming. A pointer must never cover words or intercept taps.
+3. Complete and skip Asha’s story. Compare planned help with the actual unaided count and confirm personal progress is unchanged. Inspect empty, practiced, new-layout and delayed progress, each explanation, settings, failed storage, canceled and completed erasure, relaunch and multiple Mac windows.
+4. With fictional data, check all five examples and all four concern levels. Test empty input, long text, eight and more distinct addresses, non-English words, wrapping, quotation selection and Clear. Exercise screenshot selection, cancellation, disabled reading state, failed and successful recognition, and edits during reading. Check both drill answers and the final summary.
+5. Walk all eight recovery branches and check then uncheck every step. Test invalid phone numbers, disabled Save, three people, removal and cancellation. Review both call and text recipients and cancel before any handoff. Check that protection guide ticks change only the checklist. Repeat with large text and long names.
+6. Repeat the main routes with VoiceOver, Voice Control, Switch Control and Full Keyboard Access. Check focus on headings, help, corrections, results and dismissal. Listen for duplicated speech and interruption on backgrounding. Confirm actionable labels, selected traits and guidance that remains understandable without color, audio, motion or haptics.
+
+Record the commit, build, OS, hardware, assistive settings, orientation, text size, steps, expected behavior, actual behavior and evidence for each issue and retest. A study with older adults is still needed to assess usability and comprehension.
