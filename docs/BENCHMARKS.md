@@ -320,6 +320,8 @@ With eight messages the score is too noisy to show anyone, so the app does not.
 
 ## Cue finder on outside data
 
+The current message checker, with its new cues and address signs, is measured on this corpus and on a held-out smishing corpus in [protection research](PROTECTION.md). The table below is the historical baseline.
+
 These numbers come from the historical results in Git revision `1188bf8`. They were recorded against the UCI SMS Spam Collection (Almeida, Gómez Hidalgo, and Yamakami 2011). The external corpus is absent from this repository. The standard benchmark does not rerun that check. An optional second argument after the output path accepts the local corpus file.
 
 | | At least one cue | At least two |

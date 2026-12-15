@@ -37,6 +37,14 @@ OpenAI Codex, 14–15 December 2026, working from the owner's autonomous enginee
 - Built the portable checker, Windows test runner, hosted verification, CI watcher and release gates. Ran tests and simulations, collected native evidence and attempted follow-up repairs.
 - Wrote the updated technical documentation, compiled the engineering report and selected screenshots captured by XCTest. No synthetic app screenshots were used.
 
+Claude (Anthropic), through Claude Code, 15 December 2026, continued from Codex's unpushed commit b6e95d7:
+
+- Recovered and published that commit without losing local work, and independently reran the Windows portable suite (all nine gates, 102 Swift tests, 351 replayed rows) and the 12 tooling tests.
+- Identified the cause of the 51f7f5e Mac count failure (macOS exposes static text as an accessibility value), fixed the UI-test helper, and fixed a dispatch race in the CI watcher.
+- At the owner's request to make protection from real scams central, researched existing scam tools and iOS limits, then designed and wrote the link inspector, the message checker and its concern levels, the new cue rules, the recovery guidance, trusted people, the protection guide and the redesigned home and check screens, with their unit and UI tests.
+- Downloaded two public CC BY SMS corpora, revised the rules on one half of one corpus only, and measured the result on the held-out half and the other corpus.
+- Ran the native Apple verification, updated the engineering report and release records from its evidence, and built a local screenshot gallery and a clearly labelled browser imitation of the story. Neither is part of the app.
+
 Git account names identify the committing account. They do not establish human authorship. These AI contributions are substantial. No contest essays were written here. No AI change is attributed to the student.
 
 ## Nobody yet

@@ -7,6 +7,7 @@ No third-party code, fonts, images, sounds, or data. Symbols are Apple's SF Symb
 ## In testing only, not distributed
 
 - **UCI SMS Spam Collection**, T. A. Almeida and J. M. Gómez Hidalgo, UCI Machine Learning Repository, doi 10.24432/C5CC84. Used once to test the cue finder on messages it was not written for. Check the license on the repository page before redistributing. The data is not in this repository.
+- **SMS Phishing Dataset for Machine Learning and Pattern Recognition**, S. Mishra and D. Soni, Mendeley Data (2022), doi 10.17632/f45bkkt8pr.1, CC BY 4.0. Used to revise and measure the message checker (even rows for revision, odd rows held out). Obtained from a copy at github.com/javecilla/OopsScam whose counts match the published 4,844 ordinary, 638 smishing and 489 spam messages. The data is not in this repository.
 
 ## Ideas
 
