@@ -1,45 +1,25 @@
 # AEGIS
+**Rehearse an everyday phone task. Let the help step back as you learn.**
 
-**A place to rehearse everyday phone tasks, with help that steps back as you learn.**
+Asha, a retired teacher, has received a delivery-fee request. Help her check it on four different fictional phones. The engine responds to actual choices, pauses and requests for help. Afterward, try sending money, checking a message, calling family, paying a bill or navigating a new screen. No real payments, messages or accounts are involved.
 
-AEGIS is an iPhone, iPad, and Mac app for older adults. People practice sending money, checking a suspicious delivery message, joining a video call, paying a bill, and making sense of an unfamiliar screen. Everything is pretend. An engine on the device estimates what each person can do, gives the least help likely to be enough, and checks understanding on screens they have never seen.
+AEGIS is a research prototype. The learning results come from simulation. No older-adult study has been conducted. The project records substantial AI authorship and should **not be submitted as student-authored work**. Read [AI contributions](docs/AI_USE.md) and [the 2027 requirements](docs/SUBMISSION_GUIDE.md).
 
-> The best assistance is the assistance you eventually no longer need.
+## Build the app
 
-## Run it
+1. On an Apple silicon Mac with Xcode 27, open `AEGIS.xcodeproj`. The root Swift package provides the portable engine and benchmarks only.
+2. Select the shared AEGIS scheme and an installed iPhone, iPad or Mac destination. Minimum OS versions are iOS 18, iPadOS 18 and macOS 15. For a physical device configure the team under Signing & Capabilities.
+3. Press Run. Open **Asha’s message**. Try **Let me try first**, then repeat using **Show me first**. The story is separate from saved practice. The [demo guide](docs/SUBMISSION_GUIDE.md) gives a timed path to try offline.
 
-Open `AEGIS.xcodeproj` in Xcode 27, choose an iPhone, iPad, or Mac, and press Run. To run on your own device, choose your team under Signing & Capabilities. There is nothing to install and no network use. It needs iOS 18, iPadOS 18, or macOS 15.
+## Verify
 
-Start with **Asha's message**, which takes about three minutes.
+Run `python tools/local.py` from a checkout with Python 3.10+ and Swift 6.4.3. Use `python3` on hosts where needed. This checks the project, assets, static accessibility and offline contracts, tooling tests, syntax in both Apple branches, strict Swift compilation, all engine tests, a release build, the design planner run and a fresh seeded benchmark replay. See the [verification guide](docs/VERIFICATION.md) for Windows, WSL, CI and release instructions.
 
-## Check it
+On a Mac, run `bash tools/verify.sh` to build and test the three native targets. **Apple verification remains incomplete.** The first targeted run on 51f7f5e passed on iPhone and failed on Mac and iPad. It used one test per device. Later changes need a new full run. No screenshots or records from another revision qualify for packaging.
 
-| What | Command |
-|---|---|
-| Engine tests, on Mac or Linux | `swift test` |
-| Every gate, on a Mac with Xcode 27 | `bash tools/verify.sh "engine mac iphone ipad"` |
-| The same on GitHub | `gh workflow run verify.yml` |
-| Color contrast | `python tools/contrast.py` |
-| Benchmarks | `swift run -c release aegis-bench docs/results/benchmark.json` |
+## Evidence and limitations
 
-The latest verified results are in `docs/results/verification.json`.
-
-## What to know before relying on it
-
-- **It has not been tested with older adults.** The learning results are simulations, and they depend on an assumption explained in `docs/BENCHMARKS.md`.
-- **It never says whether a message is genuine.** It points out things to notice and suggests a way to check.
-- **An AI tool wrote the code** from the owner's brief. See `docs/AI_USE.md`, and `docs/SUBMISSION_GUIDE.md` before entering it anywhere.
-
-## Documents
-
-| | |
-|---|---|
-| `AEGIS Final Engineering Report.pdf` | Overview with pictures |
-| `docs/RESEARCH_AUDIT.md` | What held up in the original research, and what did not |
-| `docs/MATHEMATICAL_FOUNDATIONS.md` | Models, derivations, limits |
-| `docs/ARCHITECTURE.md` | Code structure and decisions |
-| `docs/BENCHMARKS.md` | Simulation results |
-| `docs/ACCESSIBILITY_REPORT.md` | Design, automated audits, what remains |
-| `docs/PRIVACY_REPORT.md` | Data and risks |
-| `docs/SUBMISSION_GUIDE.md` | Contest rules and how this project stands |
-| `docs/THIRD_PARTY_CREDITS.md`, `docs/AI_USE.md` | Credits and authorship |
+- [Architecture](docs/ARCHITECTURE.md), [mathematical foundations](docs/MATHEMATICAL_FOUNDATIONS.md), [research audit](docs/RESEARCH_AUDIT.md)
+- [Benchmarks and tradeoffs](docs/BENCHMARKS.md), [machine-readable reference](docs/results/benchmark.json)
+- [Accessibility](docs/ACCESSIBILITY_REPORT.md), [privacy](docs/PRIVACY_REPORT.md), [third-party credits](docs/THIRD_PARTY_CREDITS.md)
+- [Native infrastructure and costs](docs/NATIVE_OPTIONS.md), [build history and release gates](docs/VERIFICATION.md)

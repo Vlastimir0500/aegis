@@ -11,21 +11,33 @@ This record should stay with the project and be updated with it. It separates th
 - **Decided** the platforms (iPhone, iPad, Mac), the hosting, and that AI should do the whole of research, development, testing, and documentation
 - **Asked for** accessibility audits that reach beyond the first screenful
 
-The owner has not written or reviewed the code.
+The earlier disclosure recorded no owner-written or reviewed code. No subsequent independent implementation or review has been established.
 
-## The AI tool
+## Original implementation
 
 Claude (Anthropic), through Claude Code, December 2026:
 
 - audited the report, its references, and the contest rules
 - found the errors in the original mathematics and derived the replacements
-- wrote all Swift code, tests, simulations, tools, and app content
+- wrote the original Swift code, tests, simulations, tools, and app content
 - designed the interface and the icon
 - chose, ran, and interpreted the benchmarks, including the negative results
 - ran the builds and fixed the defects they revealed
-- wrote all documentation, including this page
+- wrote the original documentation and disclosure
 
 Commits made with the tool carry a "Co-Authored-By: Claude" line.
+
+## Engineering and verification follow-up
+
+OpenAI Codex, 14–15 December 2026, working from the owner's autonomous engineering brief, with parallel AI assistance for SwiftUI, engine testing and provider research, performed the following work.
+
+- Inspected the source, prior CI artifacts, research PDF, mathematical assumptions and current Apple rules.
+- Changed the spacing update, numerical guards, session behavior and benchmark protocol. Added tests and a separate motor sensitivity experiment.
+- Revised SwiftUI layouts, accessibility, guidance, local saving and deletion, and the demonstration. Authored additional UI tests and removed audit deferrals.
+- Built the portable checker, Windows test runner, hosted verification, CI watcher and release gates. Ran tests and simulations, collected native evidence and attempted follow-up repairs.
+- Wrote the updated technical documentation, compiled the engineering report and selected screenshots captured by XCTest. No synthetic app screenshots were used.
+
+Git account names identify the committing account. They do not establish human authorship. These AI contributions are substantial. No contest essays were written here. No AI change is attributed to the student.
 
 ## Nobody yet
 

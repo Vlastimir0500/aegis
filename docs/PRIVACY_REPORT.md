@@ -1,25 +1,27 @@
-# Privacy report
+# Privacy and offline behavior
 
-| Question | Answer | How to check |
+## Data flow
+
+The five rehearsals, story, message examples, cue rules, color assets, engine and instructions are bundled locally. The app code imports Apple frameworks only. There is no app account, server, generative model, payment integration, advertising or analytics SDK. The Mac target enables App Sandbox. Source inspection found no app network entitlement or direct network request. These are source findings. No packet capture or complete airplane-mode session has been performed.
+
+| Information | Where it goes | How long it remains |
 |---|---|---|
-| Does AEGIS use the network? | No | No networking code. The Mac app is sandboxed without a network entitlement, so the system would block it |
-| Does it have an account, analytics, or advertising? | No | No third-party code |
-| What is stored? | Practice history, skill estimates, touch spread, settings | `AppModel.swift`, one SwiftData record |
-| Where? | The app's own container on the device. It may be included in the person's own device backup | |
-| Are imported messages stored? | No. Text and picture are dropped when the page closes | `MessageCheckView` |
-| Can it see other apps, real messages, or accounts? | No. iOS does not allow it, and AEGIS does not ask | No usage-description keys |
-| Does it ask for photo access? | No. The system picker hands over only the chosen picture | |
-| Can everything be deleted? | Yes: Settings, Forget everything | `eraseEverything()` |
+| Skill beliefs, practice records, layouts, pace, up to 60 recent vertical tap offsets on compact iOS controls, drill answers as counts and preferences | Two JSON values in one SwiftData record with CloudKit disabled | Until erased or the app’s container is removed. Device backups may contain older copies |
+| Asha’s practice | A separate learner in the story view | During that visit. The story does not add to the personal progress history |
+| Pasted or typed message | View state, local language recognition and cue matching | Clear or leave the view. Editing discards stale results. The detector examines at most 5,000 characters |
+| Chosen screenshot | System Photos picker, image data and local Vision recognition | The view cancels pending work when dismissed. AEGIS does not save the image, recognized text or quotes |
+| Spoken prompts | Local speech synthesis or accessibility announcements | No app audio recording or speech history |
+| App Intent | A selected practice scenario | Routes into practice. OS-level Shortcut use may be recorded by the system |
 
-## What the data could reveal
+The rehearsal never sends money or contacts anyone. The message checker highlights patterns and offers an independent way to check. A lack of cues cannot establish who sent a message.
 
-Practice history could suggest that someone finds phones difficult, and touch spread could hint at a tremor. Both are sensitive. They never leave the device, are not shown to relatives, and are never described in health terms.
+## Boundaries
 
-## Accepted risks
+- AEGIS never reads the clipboard automatically. The keyboard, clipboard, system screenshots, app-switcher snapshots and Photos library are outside its storage controls. An iCloud-only image might need a network connection to load. Use the bundled story or locally available text offline.
+- Stopping clears no earlier evidence. **Settings → Forget everything** deletes saved practice and resets preferences after the store confirms success. Other open windows invalidate stale practice saves. Failure produces a warning. If decoding fails, practice can continue in memory without replacing the unreadable record.
+- Someone holding an unlocked device may see progress, and practice or touch patterns can be sensitive. Erasure does not remove backups, prior system copies or user-owned source messages. No secure-memory erasure guarantee is made.
+- Automated UI tests use an in-memory store, invented input and no automatic speech. CI exports logs and selected screenshots. Never supply private messages to these tests. AEGIS has no code to transmit personal practice history to CI.
 
-- Anyone holding the unlocked device can open the progress page.
-- Deleting removes the record from the app. It does not reach into older device backups.
+## Checks still needed
 
-## Fictional content
-
-All people, companies, accounts, and messages are invented. Web addresses use the reserved `.example` ending, which cannot lead to a real site.
+On a clean device, disable networking, relaunch twice, practice, change settings, enter and clear fictional text, select a local screenshot, cancel recognition and try an unavailable photo. Erase while another Mac window is practicing, relaunch and check for an empty history. Exercise store failure and failed erasure. Inspect the signed app’s actual entitlements and observe network activity during these paths.

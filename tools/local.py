@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from evidence import ROOT, PORTABLE, save, swift_count
+from evidence import ROOT, PORTABLE, save, swift_count, git, check
 
 OUT = ROOT / "build/portable"
 FLAGS = ["-Xswiftc", "-strict-concurrency=complete", "-Xswiftc", "-warnings-as-errors"]
@@ -16,8 +16,11 @@ FLAGS = ["-Xswiftc", "-strict-concurrency=complete", "-Xswiftc", "-warnings-as-e
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--static-only", action="store_true", help="explicitly omit Swift and simulation, never release evidence")
+    parser.add_argument("--swiftpm", action="store_true", help="Use SwiftPM on Windows instead of the x64 swiftc runner")
     args = parser.parse_args()
     os.chdir(ROOT)
+    start = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain"))
     if os.name == "nt" and not args.static_only and not shutil.which("swift") and shutil.which("wsl"):
         probe = subprocess.run(["wsl", "--", "bash", "tools/linux.sh", "swift", "--version"], capture_output=True)
         if probe.returncode == 0:
@@ -59,18 +62,26 @@ def main():
         (OUT / "versions.txt").write_text(platform.platform() + "\n" + version, encoding="utf8")
         print(version.strip())
         swift = sorted(Path("AEGIS/App").glob("*.swift")) + sorted(Path("AEGISUITests").glob("*.swift"))
-        run("parse", ["swiftc", "-frontend", "-parse", "-swift-version", "6", "-warnings-as-errors", *swift])
+        run("parse", [py, "tools/parse_apple.py", *swift])
         with tempfile.TemporaryDirectory(prefix="aegis-") as scratch:
-            options = ["--scratch-path", scratch]
-            run("swift-tests", ["swift", "test", *options, *FLAGS], swift_count)
-            if run("release", ["swift", "build", "-c", "release", *options, *FLAGS]):
-                path = subprocess.check_output(["swift", "build", "-c", "release", *options, "--show-bin-path"], text=True).strip()
-                bench = Path(path) / ("aegis-bench.exe" if os.name == "nt" else "aegis-bench")
+            if os.name == "nt" and not args.swiftpm:
+                run("swift-tests", [py, "tools/windows_swift.py", "test", scratch], swift_count)
+                built = run("release", [py, "tools/windows_swift.py", "release", scratch])
+                bench = Path(scratch) / "aegis-bench.exe"
+            else:
+                options = ["--scratch-path", scratch]
+                run("swift-tests", ["swift", "test", *options, *FLAGS], swift_count)
+                built = run("release", ["swift", "build", "-c", "release", *options, *FLAGS])
+                if built:
+                    path = subprocess.check_output(["swift", "build", "-c", "release", *options, "--show-bin-path"], text=True).strip()
+                    bench = Path(path) / ("aegis-bench.exe" if os.name == "nt" else "aegis-bench")
+            if built:
                 run("planner", [bench, "planner"])
                 if run("benchmark", [bench, OUT / "benchmark.json"]):
                     run("replay", [py, "tools/check_benchmark.py", OUT / "benchmark.json",
                                    "--reference", "docs/results/benchmark.json"])
-    save(OUT, results)
+    check(git("rev-parse", "HEAD") == start, "Revision changed while checks were running")
+    save(OUT, results, started_dirty=dirty)
     print(results)
     if args.static_only:
         print("STATIC ONLY. No Swift or native gates counted.")

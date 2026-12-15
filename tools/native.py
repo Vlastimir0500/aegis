@@ -40,7 +40,9 @@ def run(platforms, tests):
         check(set(tests) <= set(names(device)), f"Unknown test for {device}")
     check(platform.system() == "Darwin", "macOS with Xcode is required")
     expected = os.environ.get("EXPECTED_SHA") or os.environ.get("GITHUB_SHA") or os.environ.get("CM_COMMIT")
-    check(not expected or git("rev-parse", "HEAD") == expected, "Unexpected revision")
+    start = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain"))
+    check(not expected or start == expected, "Unexpected revision")
     out = ROOT / "out"
     if out.exists() and any(out.iterdir()):
         # Never merge with an earlier run or discard existing evidence.
@@ -105,9 +107,19 @@ def run(platforms, tests):
             ids = {d: "id=" + chosen[d]["udid"] for d in ios}
             if gate("ios-build", project + ["-destination", ids[ios[0]], "CODE_SIGNING_ALLOWED=NO", "build-for-testing"]):
                 for d in ios:
-                    suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO")
+                    try:
+                        suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO")
+                    finally:
+                        # Release an idle simulator on disposable CI hosts before the next family.
+                        # Never shut down a developer's pre-existing device.
+                        if (os.getenv("GITHUB_ACTIONS") == "true" or os.getenv("CM_BUILD_ID")) and chosen[d]["state"] == "Shutdown":
+                            udid = chosen[d]["udid"]
+                            current = json.loads(read("xcrun", "simctl", "list", "devices", "-j"))["devices"]
+                            if any(x["udid"] == udid and x["state"] == "Booted" for x in current[runtime]):
+                                subprocess.run(["xcrun", "simctl", "shutdown", udid], check=True)
     finally:
-        save(out, results, tests=tests, platforms=platforms)
+        check(git("rev-parse", "HEAD") == start, "Revision changed during verification")
+        save(out, results, tests=tests, platforms=platforms, started_dirty=dirty)
     required = set(platforms) | ({"ios-build"} if ios else set())
     check(results == dict.fromkeys(required, "passed"), f"Native results {results}")
     if not tests and required == set(NATIVE) and version.startswith("Xcode 27"):

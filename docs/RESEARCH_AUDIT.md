@@ -52,7 +52,7 @@ Each was reproduced in code before being replaced.
 
 Checked and correct: the decision matrix arithmetic, and the sample size estimates. The claim that the winning concept leads under "every weighting we tried" is weak evidence, because another concept wins if novelty and differentiation are ignored.
 
-The report's four figures were not reviewed. Only its text was read.
+The follow-up review inspected all four figures on pages 11, 13 and 19. Figure 1 shows the original threshold staircase. Its short delay and conflicting withdrawal rules were superseded. Figures 2 and 3 describe a proposed pipeline including optional services and a two-state update. The shipped design uses local recognition and an assistance-conditioned mixture, and omits the caregiver pack, sharing extension and generative wording. Figure 4 proposes a timed, multi-task storyboard. The app instead rehearses one parcel check across four layouts, so a change in layout can be examined without switching tasks. The figure's times are design targets.
 
 ## 4. What changed
 

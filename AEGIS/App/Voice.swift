@@ -4,10 +4,12 @@ import SwiftUI
 /// Calm spoken guidance using voices already on the device.
 @MainActor
 final class Voice {
-    private let synthesizer = AVSpeechSynthesizer()
-    private let english = AVSpeechSynthesisVoice(language: "en-US")
+    // Opening a page, polling for silence and stopping unused speech must
+    // never bring up the audio service or enumerate voices.
+    private var synthesizer: AVSpeechSynthesizer?
+    private lazy var english = AVSpeechSynthesisVoice(language: "en-US")
 
-    var isSpeaking: Bool { synthesizer.isSpeaking }
+    var isSpeaking: Bool { synthesizer?.isSpeaking == true }
 
     func say(_ text: String, rate: Double) {
         stop()
@@ -20,10 +22,12 @@ final class Voice {
         utterance.voice = english
         utterance.rate = Float(min(max(rate, 0.3), 0.6))
         utterance.postUtteranceDelay = 0.1
-        synthesizer.speak(utterance)
+        let speaker = synthesizer ?? AVSpeechSynthesizer()
+        synthesizer = speaker
+        speaker.speak(utterance)
     }
 
     func stop() {
-        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        if let synthesizer, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
     }
 }

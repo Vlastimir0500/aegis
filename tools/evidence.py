@@ -30,7 +30,7 @@ def swift_count(log):
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     counts = re.findall(r"Test run with (\d+) tests? (?:in \d+ suites? )?passed", log)
     check(counts and int(counts[-1]) == source_tests(), "Incomplete Swift Testing run")
-    check(not re.search(r"(?i)\btest .*?\bwas skipped\b|[1-9]\d* tests? skipped", log), "Skipped engine test")
+    check(not re.search(r"(?i)\btest .*?\bskipped\b|[1-9]\d* tests? skipped", log), "Skipped engine test")
     return int(counts[-1])
 
 
@@ -66,7 +66,7 @@ def save(folder, results, **extra):
 
 def validate(folder, commit, kind):
     record = json.loads((folder / "record.json").read_text(encoding="utf8"))
-    check(record["schema"] == 1 and record["commit"] == commit and record["clean"] is True,
+    check(record["schema"] == 1 and record["commit"] == commit and record["clean"] is True and not record.get("started_dirty"),
           f"{kind} is outdated or from a modified checkout")
     check(record["files"] == manifest(folder), f"Changed or missing {kind} files")
     expected = PORTABLE if kind == "portable" else NATIVE
@@ -77,6 +77,9 @@ def validate(folder, commit, kind):
     if kind == "portable":
         import check_benchmark as bench
         swift_count(read("swift-tests.log"))
+        check(re.search(r"Ran [1-9]\d* tests?", read("tooling.log")) and "OK" in read("tooling.log") and "skipped=" not in read("tooling.log"),
+              "Tooling tests must complete without skips")
+        check("activation" in read("planner.log") and "logistic" in read("planner.log"), "Incomplete planner report")
         bench.replay(bench.read(folder / "benchmark.json"), bench.read(ROOT / "docs/results/benchmark.json"))
     else:
         check(re.match(r"Xcode 27(?:\.|\n)", read("versions.txt")), "Requires Xcode 27")

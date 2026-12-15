@@ -9,7 +9,7 @@ Tests/, Benchmarks/    engine tests and simulations (Package.swift)
 tools/                 project generator, contrast check, table writer
 ```
 
-The app target compiles `Core` directly. `Package.swift` exists only so that the engine can be tested and benchmarked from the command line, on a Mac or on Linux. There are no third-party dependencies.
+The app target compiles `Core` directly. `Package.swift` exists only so that the engine can be tested and benchmarked from the command line, on Mac, Linux or Windows. There are no third-party dependencies.
 
 ## Why the split
 
@@ -72,3 +72,13 @@ Add a `SkillID` and a function in `ScenarioLibrary` that returns steps. Belief, 
 | Noticing that a message is not in English | NaturalLanguage |
 | "Practice Send money with AEGIS" | App Intents |
 | Gentle confirmation | SwiftUI sensory feedback, which plays Core Haptics patterns where the hardware has them |
+
+## Storage and time boundaries
+
+A plan reads a time-adjusted copy of each belief. Only an observed response consumes the gap since practice. Opening and leaving a rehearsal cannot advance the stored observation date. The session records the help that actually arrived before the action. The story keeps its own learner and the final screen reports the last phone’s actual unaided count separately from the planned levels.
+
+The model opens SwiftData with CloudKit disabled. It decodes both stored values before publishing either and blocks replacement writes after a read failure. Erasure resets memory after the store has saved. Other windows invalidate stale saves. Optional speech is initialized when requested. Message text and recognition state belong to the message view. See [privacy](PRIVACY_REPORT.md) for boundaries and open device checks.
+
+## Verification boundaries
+
+The portable library shares the app’s Core files. Windows can compile them directly with Swift Testing and the Swift toolchain’s MSVC support. SwiftPM is the Linux path. These builds never link SwiftUI. Only Xcode compiles the application, executes XCTest and captures the device screenshots. See [verification](VERIFICATION.md) for the evidence contract.

@@ -17,7 +17,8 @@ struct StoryView: View {
     @State private var voice = Voice()
     @State private var model: RehearsalModel?
 
-    private let cues = CueDetector().cues(in: Story.message.text)
+    // The fictional story message never changes. Evaluate it once, on demand.
+    private static let cues = CueDetector().cues(in: Story.message.text)
 
     var body: some View {
         Group {
@@ -73,7 +74,7 @@ struct StoryView: View {
     private var noticing: some View {
         Page {
             Text("Things to notice").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            CueList(cues: cues)
+            CueList(cues: Self.cues)
             Text("The message alone cannot tell Asha who sent it. She can check the fee by a route she chooses.")
                 .font(.title3)
             Text("Try it on four pretend phones. You can ask for help or stop at any time.")
@@ -134,8 +135,10 @@ struct StoryView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("finale")
             if let last {
-                Text("On your last phone, you did \(last.stepsAlone) of \(last.steps.count) steps without help.")
+                let report = "On your last phone, you did \(last.stepsAlone) of \(last.steps.count) steps without help."
+                Text(verbatim: report)
                     .font(.title3)
+                    .accessibilityLabel(Text(verbatim: report))
                     .accessibilityIdentifier("storyAlone")
                 HelpTrail(runs: trail)
                 Text("This story keeps your practice separate. It will leave your progress page unchanged.")

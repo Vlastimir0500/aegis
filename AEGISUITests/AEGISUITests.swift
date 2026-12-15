@@ -18,7 +18,7 @@ final class AEGISUITests: XCTestCase {
 
     private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.descendants(matching: .any)[id].firstMatch
-        guard e.waitForExistence(timeout: 10) else {
+        guard e.exists || e.waitForExistence(timeout: 10) else {
             XCTFail("missing \(id)", file: file, line: line)
             return
         }
@@ -72,14 +72,18 @@ final class AEGISUITests: XCTestCase {
     private func text(_ id: String) -> String {
         let e = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(e.waitForExistence(timeout: 10), "missing \(id)")
-        return e.label
+        let label = e.label
+        print("AX [\(id)] label=\(String(reflecting: label)) value=\(String(describing: e.value))")
+        return label
     }
 
     /// The defining moment, end to end, by tapping like a person.
     func testStoryEndsWithoutHelpForSomeoneWhoManagesAlone() {
         launch()
         photo("01-home")
-        tap("story"); photo("02-story-message")
+        tap("story")
+        XCTAssertTrue(app.buttons["storyLook"].waitForExistence(timeout: 30), "Story message did not become interactive")
+        photo("02-story-message")
         tap("storyLook"); photo("03-story-cues")
         tap("tryFirst")
         for run in 1...4 {
@@ -87,9 +91,12 @@ final class AEGISUITests: XCTestCase {
             tap("own"); tap("parcel"); tap("none")
             if run < 4 { photo("05-between-\(run)"); tap("nextPhone") }
         }
-        XCTAssertTrue(text("finale").contains("needed nothing"), text("finale"))
-        XCTAssertTrue(text("storyAlone").contains("3 of 3"))
+        XCTAssertTrue(app.descendants(matching: .any)["finale"].firstMatch.waitForExistence(timeout: 10))
         photo("06-finale")
+        let headline = text("finale")
+        XCTAssertTrue(headline.contains("needed nothing"), headline)
+        let report = text("storyAlone")
+        XCTAssertTrue(report.contains("3 of 3"), "Unexpected independence report: \(String(reflecting: report))")
         tap("finishStory"); tap("progress")
         XCTAssertTrue(text("emptyProgress").contains("separate"), "story changed saved practice")
     }

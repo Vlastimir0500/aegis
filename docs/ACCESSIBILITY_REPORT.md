@@ -8,6 +8,8 @@ The [targeted iPhone run on 5e6cc2b](https://github.com/Vlastimir0500/aegis/acti
 
 The review screenshot in that run showed a partly visible Cancel row. That image alone cannot establish the cause of the contrast finding. All three categories require a clean rerun. The code now separates the step count when space is limited, treats the dots as decoration next to a written status, and retains full contrast during presses. A candidate fix is a reason to retest.
 
+The [Xcode 27.2 story diagnostic on 51f7f5e](https://github.com/Vlastimir0500/aegis/actions/runs/49346793656) built the iOS targets and passed one iPhone interaction test. Mac failed the final count assertion. iPad timed out when reading a snapshot. This filtered test did not run the accessibility audits or resolve the earlier 16 findings. The Mac change preserves the exact count check and adds explicit labeling and diagnostic output. The app now defers speech creation. A new run is required.
+
 ## Automated coverage
 
 [Apple’s audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) runs with all supported categories. Every reported issue fails, including issues without an identified element and findings near a scroll boundary. The suite has no dismissal list. iOS records the opening viewport, seeks the top of each scroll view, then audits after half-height drags until observed positions stop changing. It fails when the scan reaches its limit or a region is too small to examine. Scroll detection relies on the accessibility tree, so the end of a scan still needs visual corroboration.

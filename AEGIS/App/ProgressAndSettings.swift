@@ -44,9 +44,12 @@ struct IndexCard: View {
                 }
             }
             if summary.measurable < 1 {
-                Text("With the practice so far, the highest possible score is \(summary.measurable.formatted(.percent.precision(.fractionLength(0)))). Dashed sections are still waiting for practice.")
+                let ceiling = summary.measurable.formatted(.percent.precision(.fractionLength(0)))
+                let report = "With the practice so far, the highest possible score is \(ceiling). Dashed sections are still waiting for practice."
+                Text(verbatim: report)
                     .font(.body)
                     .foregroundStyle(Color.quietInk)
+                    .accessibilityLabel(Text(verbatim: report))
                     .accessibilityIdentifier("measurable")
             }
         }

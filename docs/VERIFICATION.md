@@ -1,0 +1,49 @@
+# Verification and release
+
+## Portable command
+
+From a Git checkout, run `python tools/local.py` with Python 3.10 or newer and Swift 6.4.3. There are no third-party Python dependencies for verification. Results go to `build/portable`. A dirty checkout is useful for development and disqualifies the record from packaging.
+
+- **Windows x64** requires the [Swift toolchain](https://www.swift.org/install/windows/), Visual Studio C++ Build Tools and a Windows SDK. Use a Developer PowerShell with Swift on PATH. The default direct compiler route builds the core as a DLL, links every test to Swift Testing, then builds the optimized benchmark. It uses Swift 6.4's SwiftPM test entry point for that toolchain only. The Swift compiler, strict concurrency and MSVC linker treat warnings as errors. `--swiftpm` selects Swift Package Manager instead.
+- **WSL** is selected automatically on Windows when Swift is absent and the distribution can start. Alternatively, run `bash tools/linux.sh` inside WSL. It also recognizes the existing ~/toolchains layout. SwiftPM works against the checkout with an isolated temporary scratch directory. No mirror directory is erased.
+- **macOS and Linux** use SwiftPM with strict concurrency and warnings as errors. The portable workflow uses standard Ubuntu compute.
+- **Static-only** diagnostics use `python tools/local.py --static-only`. They never count as a release pass. UTF-8, the English development region, missing UI labels, catalog drift, accessibility hooks and dependency patterns are partial checks. They do not prove translation quality, rendered layout, complete offline operation or Apple framework compatibility.
+
+The full run requires the Swift Testing count to match all declarations. The seeded comparisons validate all 351 experiment rows. Runtime speed, storage length and an optional historical SMS corpus are excluded from numeric replay. Python tests separately reproduce 16 vertical touch conditions and check table consistency.
+
+## Native command and CI
+
+Use a clean Mac checkout and run `bash tools/verify.sh`. Each run selects an available iOS runtime supported by its SDK, builds once and tests both device families. A previous output directory is moved into build before execution. Raw result bundles stay on the host. The artifact includes logs, a revision record, versions, simulator destinations and named JPEGs. A separate Mac test checks native accessibility. See [the accessibility matrix](ACCESSIBILITY_REPORT.md).
+
+From a signed-in GitHub CLI checkout already pushed to main, use these commands in order. The watcher can run in a separate terminal while other work continues.
+
+```
+python tools/ci.py --portable
+python tools/ci.py
+```
+
+The watcher reuses a matching SHA and scope, checks the dispatch revision, and refuses conflicting active scopes. GitHub concurrency serializes the native jobs. Only a confirmed unallocated runner with no steps is retried. At most three attempts run, with 60 and 120 seconds of backoff. Use `--attempts 1` during a persistent outage. No assertion or compilation failure triggers an automatic retry. The watcher downloads only the corresponding attempt’s compact evidence and verifies the manifest on reuse. Run `python tools/ci.py --failed-from PATH` after a fix to group failed UI methods by device. A targeted run, an older SDK or a skipped job cannot certify a candidate.
+
+A diagnostic with `python tools/ci.py --runner macos-26-intel --platforms mac --tests testDrill` uses a different pool. For other hosts and a schema-checked Codemagic configuration, see [native options](NATIVE_OPTIONS.md). No paid capacity is requested.
+
+## What ran
+
+[Run 49335078855](https://github.com/Vlastimir0500/aegis/actions/runs/49335078855) and [Intel run 49344464024](https://github.com/Vlastimir0500/aegis/actions/runs/49344464024) each failed before the first step. [Linux 49346801919](https://github.com/Vlastimir0500/aegis/actions/runs/49346801919) passed on 51f7f5e, including a release benchmark replay.
+
+[Apple run 49346793656](https://github.com/Vlastimir0500/aegis/actions/runs/49346793656) reached Xcode 27.2 on macOS 27.0.1. Its sole selected test was the independent path through Asha’s story.
+
+| Target | Diagnostic result at 51f7f5e |
+|---|---|
+| Mac | Failed at the additional 3-of-3 count assertion. The headline check had succeeded. The log did not record the actual count label |
+| iOS build | Passed build-for-testing |
+| iPhone 17, iOS 27.2 | Passed one test in 260.525 s. The interval from the story tap to the next attachment was about 160 s |
+| iPad Air 11-inch M4, iOS 27.2 | Failed after 446.552 s. An idle notification was missing after entering the story, then a snapshot request timed out |
+| Full accessibility and Apple engine suites | Outside this diagnostic scope |
+
+The timing reflects a loaded simulator and automation. It cannot establish a three-minute experience. Follow-up code defers speech initialization and initial cue work, exposes the count explicitly, captures the finale before asserting, records label and value, verifies the story becomes interactive and releases idle CI simulators between families. None of these changes has yet been confirmed by a subsequent Apple run.
+
+## Packaging
+
+Use `python tools/package.py --portable PORTABLE_DIRECTORY --native APPLE_DIRECTORY` with the two output folders. Defaults are `build/portable` and `out`. The archive is written atomically from the exact Git commit only after matching complete records, logs, tests, screenshots, replay data, project membership, CRC, archive revision and size checks. Input folders must come directly from trusted runs. The digest manifest detects damage and mix-ups. It is not a digital signature. A block does not delete a pre-existing archive. Always check the embedded commit and independently confirm authorship and the current contest terms.
+
+For manual inspection, extract the ZIP into an empty folder, open the Xcode project, rerun the demo offline and verify Dynamic Type, VoiceOver, motion, contrast and timing on real hardware. No technical gate grants competition eligibility.

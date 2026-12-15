@@ -1,33 +1,50 @@
-"""Builds "AEGIS Submission.zip": the app project only, from the verified commit.
-
-Refuses to run unless docs/results/verification.json records a pass for every
-gate, and the app code has not changed since the verified commit.
-Usage: python tools/package.py
-"""
-import json
-import pathlib
+"""Build the technical app archive only from two complete evidence sets for this HEAD."""
+import argparse
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import zipfile
+from evidence import ROOT, check, git, validate
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-CODE = ["AEGIS.xcodeproj", "AEGIS", "AEGISUITests"]
-DOCS = ["docs/THIRD_PARTY_CREDITS.md", "docs/AI_USE.md"]
+CODE = ("AEGIS.xcodeproj", "AEGIS", "AEGISUITests")
+DOCS = ("docs/THIRD_PARTY_CREDITS.md", "docs/AI_USE.md")
 LIMIT = 500_000_000
 
-git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
-record = json.loads((ROOT / "docs/results/verification.json").read_text(encoding="utf-8"))
-failed = [g["gate"] for g in record["gates"] if g["result"] != "Passed"]
-if failed:
-    sys.exit(f"not verified: {failed}")
-if changed := git("diff", "--name-only", record["commit"], "--", *CODE):
-    sys.exit(f"app code changed since it was verified:\n{changed}")
 
-target = ROOT / "AEGIS Submission.zip"
-git("archive", "--format=zip", "--prefix=AEGIS/", f"--output={target}", "HEAD", *CODE, *DOCS)
-with zipfile.ZipFile(target) as z:
-    assert z.testzip() is None
-    names = z.namelist()
-size = target.stat().st_size
-assert size < LIMIT and "AEGIS/AEGIS.xcodeproj/project.pbxproj" in names
-print(f"{target.name}: {size / 1e6:.2f} MB, {len(names)} entries")
+def build(portable, native):
+    commit = git("rev-parse", "HEAD")
+    check(not git("status", "--porcelain", "--untracked-files=all"), "Commit all changes first")
+    for kind, directory in (("portable", portable), ("native", native)):
+        check((directory / "record.json").is_file(), f"Missing {kind} record for {commit}")
+        validate(directory, commit, kind)
+    files = git("ls-tree", "-r", "--name-only", commit, "--", *CODE, *DOCS).splitlines()
+    for path in (*DOCS, "AEGIS.xcodeproj/project.pbxproj", "AEGIS.xcodeproj/xcshareddata/xcschemes/AEGIS.xcscheme",
+                 "AEGIS/App/AEGISApp.swift", "AEGISUITests/AEGISUITests.swift"):
+        check(path in files, f"Missing submission component {path}")
+    target = ROOT / "AEGIS Submission.zip"
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+        staged = Path(tmp) / target.name
+        subprocess.run(["git", "archive", "--format=zip", "--prefix=AEGIS/", f"--output={staged}",
+                        commit, "--", *CODE, *DOCS], check=True, cwd=ROOT)
+        with zipfile.ZipFile(staged) as z:
+            check(z.testzip() is None, "Invalid ZIP")
+            check(z.comment.decode("ascii") == commit, "Archive revision mismatch")
+            check(sorted(n for n in z.namelist() if not n.endswith("/")) == sorted("AEGIS/" + p for p in files),
+                  "Archive membership differs from verified files")
+        check(staged.stat().st_size <= LIMIT, "Over the 500 MB limit")
+        check(git("rev-parse", "HEAD") == commit and not git("status", "--porcelain"), "Checkout changed during packaging")
+        staged.replace(target)
+    print(f"Technical archive {target} for {commit}. Eligibility must be assessed separately.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--portable", type=Path, default=ROOT / "build/portable")
+    parser.add_argument("--native", type=Path, default=ROOT / "out")
+    args = parser.parse_args()
+    (ROOT / "build").mkdir(exist_ok=True)
+    try:
+        build(args.portable, args.native)
+    except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as err:
+        sys.exit(f"Release blocked: {err}")

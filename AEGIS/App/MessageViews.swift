@@ -210,7 +210,9 @@ struct DrillView: View {
             if index < messages.count {
                 question(messages[index])
             } else if !messages.isEmpty {
-                Text("You read \(messages.count) messages.").font(.largeTitle.bold())
+                let report = "You read \(messages.count) messages."
+                Text(verbatim: report).font(.largeTitle.bold())
+                    .accessibilityLabel(Text(verbatim: report))
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("drillSummary")
                 Text(agreed == messages.count ? "Every choice fit the message." : "\(agreed) choices fit the message. The others are worth another look another day.")
