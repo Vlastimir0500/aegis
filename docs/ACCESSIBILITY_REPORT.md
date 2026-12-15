@@ -14,6 +14,12 @@ The last iPhone log contains **426 clipping reports, 120 contrast failures and 8
 
 Fourteen scroll scans reached the 40-move guard. Some repeated the same visible words at identical coordinates. A message audit timed out with code `-56` and the stopped-video test could not find its summary heading. Both failures need reproduction. The old Mac log mentions a group before reporting the missing description but does not identify its exact source.
 
+## Layout changes awaiting native verification
+
+The guide uses two lines when its status and step count do not fit in one. Payment details stack from Extra Large. Launcher choices and guidance buttons stack from Extra Extra Large. Text in shared action buttons, the practice phone header and the outcome heading has room to wrap.
+
+Stop or Skip stays outside the scrolling phone on ordinary portrait layouts. It sits below guidance in split layouts and below combined scrolling at large text sizes. Very short windows retain an inline button so the scrolling content has room. Test both layouts with a wrapped button title, immediately after Begin, after help and after an incorrect choice. A moving button is one plausible cause of the older missing heading. A clean Apple retest is still required.
+
 ## What to retest
 
 - Inspect Home, Settings and the rehearsal columns for unnamed groups on Mac. The app now labels navigation, controls and scroll regions. Check that each child still has its own name.
@@ -26,11 +32,11 @@ Fourteen scroll scans reached the 40-move guard. Some repeated the same visible 
 
 Ten interaction tests run on each platform. They cover two story outcomes, assisted and independent payment, correction, returning, stopping, message analysis, the drill and the protection path through recovery and a trusted person. The contact test checks that a review identifies the recipient and describes an empty message, then cancels without opening another app. Tests use a disposable in-memory store and disable automatic narration.
 
-Each iPhone and iPad suite requests **19 tests and 60 named audit checkpoints**. Different moments can display the same controls. For example, automatic help can arrive before the first launcher audit.
+Each iPhone and iPad suite requests **20 tests and 60 named audit checkpoints**. The unaided launcher test selects Longer and Let me try first in Settings. It fails if a hint appears during that inspection. It then requests help and checks whether Stop stayed in reach at the same height. A separate fresh launch checks the automatic demonstration.
 
 | iOS group | Checkpoints | Scope |
 |---|---|---|
-| Payment rehearsal | 11 | Light portrait Home, introduction, launcher twice, payee list, keypad, review, confirmation, summary, progress and explanation |
+| Payment rehearsal | 11 | Light portrait Home, introduction, launcher before help and during automatic help, payee list, keypad, review, confirmation, summary, progress and explanation |
 | Other rehearsals | 18 | Every first-layout step of delivery, video and bill payment, five each, plus three unfamiliar prompt steps |
 | Story and messages | 8 | Story opening, cues, break, early finale, message entry, drill, feedback and settings |
 | Correction and stopping | 3 | Story correction, repeated help and stopped rehearsal |
@@ -38,11 +44,11 @@ Each iPhone and iPad suite requests **19 tests and 60 named audit checkpoints**.
 | Message results and progress | 4 | Empty progress, missing input, no familiar cues and pressure cues |
 | Display configurations | 7 | Largest Home, protection and keypad, dark protection and delivery, landscape first aid and bill launcher |
 
-The largest-text test checks that SwiftUI received accessibility size 5 and completes a payment. Separate tests check the active appearance and orientation. The **11 Mac tests** include one audit test with six opening viewports covering Home, message result, payment recovery, Settings, the demonstrated payment launcher and the payee list. The Mac test does not sweep all scroll positions.
+The largest-text test checks that SwiftUI received accessibility size 5 and completes a payment. Separate tests check the active appearance and orientation. The **11 Mac tests** include one audit test with six scroll sweeps covering Home, message result, payment recovery, Settings, the demonstrated payment launcher and the payee list. These six checks sample the Mac experience. They do not cover the full mobile test matrix.
 
 The tests request [Apple’s full accessibility audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) and return `false` for every reported issue. Findings without elements, near misses and edge findings remain failures. The handler records a description and the element type, identifier, label and frame when available. Inspect both logs and captures.
 
-On iOS the test audits the opening viewport, seeks the top of each exposed scroll view and audits after overlapping half-height drags. It compares visible text and controls by type, name or identifier and vertical position. It allows two points of jitter and ignores ordering changes and moving scroll indicators when deciding whether content moved. This affects navigation only. It never filters audit results. An unobservable area or reaching the movement limit fails the test. A gesture that does not move content can still resemble the end of a page. Manual inspection must verify the bottom and nested regions.
+On iOS and Mac the test audits the opening viewport and seeks the top of each exposed scroll view. It audits again after each half-height drag on iOS or scroll of up to 160 pixels on Mac. It compares visible text and controls by type, name or identifier and vertical position. It allows two points of jitter and ignores ordering changes and moving scroll indicators when deciding whether content moved. This affects navigation only. It never filters audit results. A missing or unobservable area or reaching the movement limit fails the test. Each screen needs a completion receipt and a count of positions for every area. The release gate rejects missing, repeated or incomplete counts. A thrown audit error preserves the screen name, position and a diagnostic capture. A gesture that does not move content can still resemble the end of a page. Manual inspection must verify the bottom and nested regions.
 
 ## Device review still required
 

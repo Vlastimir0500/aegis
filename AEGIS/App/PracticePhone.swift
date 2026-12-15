@@ -25,6 +25,7 @@ struct PracticePhone: View {
         VStack(spacing: 0) {
             Text(step.kind == .message || step.heading == "Home" ? step.heading : session.rehearsal.brand)
                 .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color.paper)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
@@ -62,7 +63,7 @@ struct PracticePhone: View {
         switch step.kind {
         case .launcher:
             heading
-            if typeSize.isAccessibilitySize {
+            if typeSize >= .xxLarge {
                 // Keep every anchor available even before it has scrolled into view.
                 VStack(spacing: 12) { ForEach(step.controls) { tile($0) } }
             } else {
@@ -132,6 +133,7 @@ struct PracticePhone: View {
                     Image(systemName: symbol).font(.largeTitle).foregroundStyle(tint).accessibilityHidden(true)
                 }
                 Text(c.label).font(.title3.weight(.medium)).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: max(height * 1.7, 110))
@@ -283,13 +285,16 @@ struct FactsTable: View {
         VStack(spacing: 0) {
             ForEach(Array(facts.enumerated()), id: \.offset) { i, fact in
                 if i > 0 { Divider().accessibilityHidden(true) }
-                let layout = typeSize.isAccessibilitySize
+                let stacked = typeSize >= .xLarge
+                let layout = stacked
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
                     Text(fact.label).font(.body).foregroundStyle(Color.ink)
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !stacked { Spacer(minLength: 12) }
                     Text(fact.value).font(.title3.weight(.semibold))
-                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)

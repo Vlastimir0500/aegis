@@ -30,6 +30,7 @@ struct MainButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .fixedSize(horizontal: false, vertical: true)
             .font(.title3.weight(.semibold))
             .multilineTextAlignment(.center)
             .foregroundStyle(Color.paper)
@@ -51,6 +52,7 @@ struct QuietButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .fixedSize(horizontal: false, vertical: true)
             .font(.title3.weight(.medium))
             .multilineTextAlignment(.center)
             .foregroundStyle(Color.aegis)

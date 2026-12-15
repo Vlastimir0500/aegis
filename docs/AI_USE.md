@@ -59,3 +59,5 @@ At the owner’s request, Codex continued Claude Code’s existing development b
 ## In the app
 
 The app contains no generative AI and makes no network requests. Its adaptive engine is a small probability model, described in `MATHEMATICAL_FOUNDATIONS.md`.
+
+Codex subsequently revised the Stop and Skip layout, payment facts, guidance and large-text controls, separated pre-help and demonstrated launcher audits, added scroll evidence checks and diagnostic captures, and prepared the Windows handoff to GitHub Actions. These changes were AI-authored. The source describes intended coverage, and no unaudited Apple result counts as a pass.

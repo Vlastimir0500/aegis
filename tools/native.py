@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from evidence import ROOT, DEVICES, NATIVE, check, names, git, save, swift_count, ui_passed, validate
+from evidence import ROOT, DEVICES, NATIVE, check, names, git, save, swift_count, ui_passed, audit_passed, validate
 
 
 def devices(payload, sdk, requested):
@@ -77,9 +77,13 @@ def run(platforms, tests):
         return results[name] == "passed"
     def suite(device, destination, action, signing):
         bundle = result / (device + ".xcresult")
+        def verify_suite(log):
+            ui_passed(log, device, tests)
+            if not tests:
+                audit_passed(log, device)
         gate(device, project + ["-destination", destination, "-parallel-testing-enabled", "NO",
                                 "-resultBundlePath", bundle, signing, *only, action],
-             lambda text: ui_passed(text, device, tests))
+             verify_suite)
         if bundle.exists():
             if subprocess.call([sys.executable, "tools/export_photos.py", device, str(result)]):
                 results[device] = "failed"

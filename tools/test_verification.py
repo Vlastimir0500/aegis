@@ -12,11 +12,27 @@ class VerificationTests(unittest.TestCase):
     def test_every_audit_must_report_success_once(self):
         from evidence import checkpoints, audit_passed
         for platform in ("mac", "iphone", "ipad"):
-            expected = [f"AEGIS_AUDIT_OK [{name}]" for name in checkpoints(platform)]
+            expected = [f"AUDITED [{name}] area 1: 1 positions\nAEGIS_AUDIT_OK [{name}] areas=1"
+                        for name in checkpoints(platform)]
             audit_passed("\n".join(expected), platform)
             for bad in (expected[1:], expected + expected[:1], []):
                 with self.assertRaisesRegex(ValueError, "incomplete audit"):
                     audit_passed("\n".join(bad), platform)
+
+    def test_scroll_evidence_requires_each_area_exactly_once(self):
+        from evidence import checkpoints, audit_passed
+        for platform in ("mac", "iphone", "ipad"):
+            valid = "\n".join(
+                f"AUDITED [{name}] area 1: 1 positions\nAUDITED [{name}] area 2: 40 positions\n"
+                f"AEGIS_AUDIT_OK [{name}] areas=2" for name in checkpoints(platform))
+            audit_passed(valid, platform)
+            for bad in (valid.replace(" areas=2", ""), valid.replace("areas=2", "areas=0", 1),
+                        valid.replace("areas=2", "areas=3", 1), valid.split("\n", 1)[1],
+                        valid.replace("area 1:", "area 2:", 1), valid.replace("1 positions", "0 positions", 1),
+                        valid.replace("40 positions", "41 positions", 1), valid + "\nAUDIT [home] contrast",
+                        valid + "\nAEGIS_AUDIT_OK [home]", valid + "\nAUDITED [absent] area 1: 1 positions"):
+                with self.subTest(platform=platform, bad=bad[:100]), self.assertRaises(ValueError):
+                    audit_passed(bad, platform)
 
     def test_preview_matches_app_rules(self):
         import subprocess
@@ -51,6 +67,9 @@ class VerificationTests(unittest.TestCase):
             methods = names(device)
             self.assertIn("testProtectionFromCheckToSomeoneToAsk", methods)
             self.assertIn("testAuditMac" if device == "mac" else "testAuditProtection", methods)
+            if device != "mac":
+                self.assertIn("testAuditLauncherBeforeHelp", methods)
+                self.assertIn("testAuditRehearsal", methods)
             self.assertEqual(len(set(methods)), len(methods))
 
     def test_requires_every_gate_exactly_once(self):

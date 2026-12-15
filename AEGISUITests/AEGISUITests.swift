@@ -69,9 +69,45 @@ final class AEGISUITests: XCTestCase {
         add(shot)
     }
 
+    private func viewport(of area: XCUIElement) -> CGRect {
+        var view = area.frame.intersection(app.frame)
+        #if os(iOS)
+        let bar = app.navigationBars.firstMatch
+        if bar.exists, bar.frame.intersects(view) {
+            let top = max(view.minY, bar.frame.maxY)
+            view = CGRect(x: view.minX, y: top, width: view.width, height: max(0, view.maxY - top))
+        }
+        #endif
+        return view
+    }
+
+    /// Static addresses deliberately reject taps. Reveal the actual words
+    /// before recording them, without activating a link or any adjacent action.
+    private func photo(_ name: String, showing id: String) throws {
+        let target = app.descendants(matching: .any)[id].firstMatch
+        let area = app.scrollViews.containing(.any, identifier: id).firstMatch
+        guard target.waitForExistence(timeout: 10), area.exists else {
+            photo("missing-\(name)")
+            XCTFail("Cannot locate \(id) for \(name)")
+            return
+        }
+        for attempt in 0...40 {
+            let view = viewport(of: area)
+            let frame = target.frame
+            if !frame.isEmpty, view.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+                photo(name)
+                return
+            }
+            guard attempt < 40, try scroll(area, down: frame.midY > view.midY) else { break }
+        }
+        photo("unreachable-\(name)")
+        XCTFail("\(id) is outside the captured viewport for \(name)")
+    }
+
     private func text(_ id: String) -> String {
         let e = app.descendants(matching: .any)[id].firstMatch
         guard e.waitForExistence(timeout: 10) else {
+            photo("missing-\(id)")
             XCTFail("missing \(id)")
             return ""
         }
@@ -205,7 +241,7 @@ final class AEGISUITests: XCTestCase {
     }
 
     /// A text with a borrowed name in its link, then first aid and a person to ask.
-    func testProtectionFromCheckToSomeoneToAsk() {
+    func testProtectionFromCheckToSomeoneToAsk() throws {
         launch()
         tap("checkMessage")
         tap("messageText")
@@ -215,7 +251,7 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(text("linkDestination").contains("usps-redelivery.com"), text("linkDestination"))
         XCTAssertFalse(app.links["linkDestination"].exists)
         XCTAssertFalse(app.links["markedMessage"].exists)
-        photo("33-check-link")
+        try photo("33-check-link", showing: "linkDestination")
         tap("cue-urgency")
         #if os(iOS)
         XCTAssertTrue(app.buttons["cue-urgency"].isSelected, "tapping a sign should mark it")
@@ -249,18 +285,25 @@ final class AEGISUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["concernTitle"].firstMatch.exists)
     }
 
-    private func auditPosition(_ screen: String, location: String) throws {
+    private func auditPosition(_ screen: String, location: String) throws -> Bool {
+        print("AEGIS_AUDIT_START [\(screen) \(location)]")
         var found = 0
-        try app.performAccessibilityAudit { issue in
-            let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
-            let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
-                .replacingOccurrences(of: "\n", with: " ")
-            print("AUDIT [\(screen) \(location)] \(detail)")
-            found += 1
-            return false
+        do {
+            try app.performAccessibilityAudit { issue in
+                let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
+                let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
+                    .replacingOccurrences(of: "\n", with: " ")
+                print("AUDIT [\(screen) \(location)] \(detail)")
+                found += 1
+                return false
+            }
+        } catch {
+            print("AUDIT [\(screen) \(location)] audit interrupted: \(error)")
+            photo("interrupted-\(screen)-\(location)")
+            throw error
         }
         if found > 0 { photo("audit-\(screen)-\(location)") }
-        else if location == "opened" { print("AEGIS_AUDIT_OK [\(screen)]") }
+        return found == 0
     }
 
     #if os(macOS)
@@ -268,46 +311,63 @@ final class AEGISUITests: XCTestCase {
         continueAfterFailure = true
         launch()
         XCTAssertTrue(app.buttons["story"].waitForExistence(timeout: 10))
-        try auditPosition("mac-home", location: "opened")
+        try audit("mac-home")
         tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
         XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
-        try auditPosition("mac-check", location: "opened")
+        try audit("mac-check")
         tap("openRecovery"); tap("mishap-paidByCard")
-        try auditPosition("mac-first-aid", location: "opened")
+        XCTAssertTrue(app.buttons["step-0"].waitForExistence(timeout: 5))
+        try audit("mac-first-aid")
         goBack(); goBack(); goBack()
         tap("settings")
         XCTAssertTrue(app.buttons["Slower"].waitForExistence(timeout: 5))
-        try auditPosition("mac-settings", location: "opened")
+        try audit("mac-settings")
         goBack(); tap("sendMoney"); tap("begin"); waitForHelp()
-        try auditPosition("mac-guidance", location: "opened")
+        try audit("mac-guidance")
         photo("30-mac-guidance")
         tap("pay"); waitForHelp()
-        try auditPosition("mac-list", location: "opened")
+        try audit("mac-list")
     }
     #endif
 
-    #if os(iOS)
-    /// Audit the opening viewport and every half-screen of every scrolling
-    /// area. Help may have scrolled an area already, so first seek its top.
-    /// No issue is excused, including one near a viewport edge.
+    private enum SweepError: Error {
+        case missingArea(String), invalidViewport(CGRect), missingContent(CGRect), limit(String, Int)
+    }
+
+    /// Only issue a receipt after every region reached both ends and every
+    /// sampled position passed. Continue collecting issues after a finding.
     private func audit(_ screen: String) throws {
         Thread.sleep(forTimeInterval: 1.5)
-        try auditPosition(screen, location: "opened")
-        for index in 0..<app.scrollViews.count {
-            let area = app.scrollViews.element(boundBy: index)
-            let limit = 40
-            var rewound = 0
-            while rewound < limit, try scroll(area, down: false) { rewound += 1 }
-            XCTAssertLessThan(rewound, limit, "never reached the top of \(screen)")
-            if rewound > 0 { try auditPosition(screen, location: "\(index)-top") }
-            var stops = 0
-            while stops < limit, try scroll(area, down: true) {
-                stops += 1
-                try auditPosition(screen, location: "\(index)-\(stops)")
+        var clean = try auditPosition(screen, location: "opened")
+        let count = app.scrollViews.count
+        do {
+            guard count > 0 else { throw SweepError.missingArea(screen) }
+            for index in 0..<count {
+                let area = app.scrollViews.element(boundBy: index)
+                let limit = 40
+                var rewound = 0
+                while rewound < limit, try scroll(area, down: false) { rewound += 1 }
+                guard rewound < limit else { throw SweepError.limit(screen, index) }
+                if rewound > 0 {
+                    let passed = try auditPosition(screen, location: "\(index)-top")
+                    clean = clean && passed
+                }
+                var stops = 0
+                while stops < limit, try scroll(area, down: true) {
+                    stops += 1
+                    let passed = try auditPosition(screen, location: "\(index)-\(stops)")
+                    clean = clean && passed
+                }
+                guard stops < limit else { throw SweepError.limit(screen, index) }
+                print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
             }
-            XCTAssertLessThan(stops, limit, "never reached the end of \(screen)")
-            print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
+            guard app.scrollViews.count == count else { throw SweepError.missingArea(screen) }
+        } catch {
+            print("AUDIT [\(screen)] incomplete scroll coverage: \(error)")
+            photo("incomplete-\(screen)")
+            throw error
         }
+        if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }
     }
 
     private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
@@ -343,18 +403,15 @@ final class AEGISUITests: XCTestCase {
     /// Drag by half the viewport and pause before releasing, so adjacent
     /// audited positions overlap even on long pages at accessibility sizes.
     private func scroll(_ area: XCUIElement, down: Bool) throws -> Bool {
-        let frame = area.frame
-        let bar = app.navigationBars.firstMatch
-        var view = frame.intersection(app.frame)
-        if bar.exists {
-            let top = max(view.minY, bar.frame.maxY)
-            view = CGRect(x: view.minX, y: top, width: view.width, height: max(0, view.maxY - top))
-        }
-        guard view.height > 80, view.width > 0 else {
-            XCTFail("Cannot inspect scroll area with visible bounds \(view)")
-            return false
-        }
+        let view = viewport(of: area)
+        guard view.height > 80, view.width > 0 else { throw SweepError.invalidViewport(view) }
         let before = try landmarks(in: area, viewport: view)
+        guard !before.isEmpty else { throw SweepError.missingContent(view) }
+        #if os(macOS)
+        let amount = min(160, view.height / 2)
+        area.scroll(byDeltaX: 0, deltaY: down ? -amount : amount)
+        #else
+        let frame = area.frame
         func point(_ fraction: CGFloat) -> XCUICoordinate {
             let x = (view.midX - frame.minX) / frame.width
             let y = (view.minY + view.height * fraction - frame.minY) / frame.height
@@ -363,15 +420,36 @@ final class AEGISUITests: XCTestCase {
         let low = point(0.8), high = point(0.3)
         (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low,
                                   withVelocity: .default, thenHoldForDuration: 0.3)
+        #endif
         Thread.sleep(forTimeInterval: 0.8)
         let after = try landmarks(in: area, viewport: view)
-        guard !before.isEmpty, !after.isEmpty else {
-            XCTFail("Cannot observe accessible scroll content in \(view)")
-            return false
-        }
+        guard !after.isEmpty else { throw SweepError.missingContent(view) }
         return before.count != after.count || zip(before, after).contains { pair in
             pair.0.key != pair.1.key || abs(pair.0.y - pair.1.y) > 2
         }
+    }
+
+    #if os(iOS)
+    /// Use the same timing choices available to a learner. A slow test host
+    /// must fail if the demonstration starts during the unaided inspection.
+    func testAuditLauncherBeforeHelp() throws {
+        launch()
+        tap("settings"); tap("Longer"); tap("Let me try first"); goBack()
+        tap("sendMoney"); tap("begin")
+        let leave = app.buttons["leave"].firstMatch
+        XCTAssertTrue(leave.waitForExistence(timeout: 5))
+        XCTAssertTrue(leave.isHittable)
+        let initial = leave.frame
+        XCTAssertEqual(text("assistanceStatus"), "I will show you, if you pause")
+        XCTAssertFalse(app.descendants(matching: .any)["hint"].firstMatch.exists)
+        try audit("launcher")
+        XCTAssertFalse(app.descendants(matching: .any)["hint"].firstMatch.exists, "Help arrived during the unaided sweep")
+        tap("help"); tap("help"); tap("help"); waitForHelp()
+        XCTAssertEqual(text("assistanceStatus"), "Follow the pointer")
+        XCTAssertTrue(leave.isHittable)
+        XCTAssertEqual(leave.frame.midY, initial.midY, accuracy: 2, "Stop moved as help arrived")
+        tap("leave")
+        XCTAssertEqual(text("headline"), "Stopping is fine. It will be here when you want it.")
     }
 
     func testAuditRehearsal() throws {
@@ -383,8 +461,9 @@ final class AEGISUITests: XCTestCase {
         XCTAssertLessThan(app.frame.width, app.frame.height, "expected portrait")
         try audit("home")
         tap("sendMoney"); try audit("introduction")
-        tap("begin"); try audit("launcher")
-        waitForHelp(); try audit("launcher-demonstrated")
+        tap("begin"); waitForHelp()
+        XCTAssertEqual(text("assistanceStatus"), "Follow the pointer")
+        try audit("launcher-demonstrated")
         tap("pay"); waitForHelp(); try audit("list")
         tap("patel"); waitForHelp(); try audit("keypad")
         tap("key2"); tap("key5"); tap("next"); waitForHelp(); try audit("review")
@@ -502,8 +581,8 @@ final class AEGISUITests: XCTestCase {
         try audit("largest-home")
         tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
         XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
+        try photo("38-largest-protection", showing: "concernTitle")
         try audit("largest-protection")
-        photo("38-largest-protection")
         goBack()
         tap("sendMoney"); tap("begin"); waitForHelp(); photo("21-largest-phone")
         tap("pay"); waitForHelp(); photo("22-largest-list"); tap("patel"); waitForHelp(); photo("23-largest-keypad")
@@ -519,8 +598,8 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["darkHome"].waitForExistence(timeout: 10))
         photo("24-dark-home")
         tap("checkMessage"); tap("showExamples"); tap("example-m02"); tap("look")
+        try photo("39-dark-protection", showing: "concernTitle")
         try audit("dark-protection")
-        photo("39-dark-protection")
         goBack()
         tap("deliveryMessage"); tap("begin"); waitForHelp(); photo("25-dark-message")
         try audit("dark-message")

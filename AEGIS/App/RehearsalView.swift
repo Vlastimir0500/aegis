@@ -26,39 +26,45 @@ struct RehearsalView: View {
         GeometryReader { space in
             let sideBySide = space.size.width >= 760 && !typeSize.isAccessibilitySize
             let needsOneScroll = typeSize >= .xxLarge || space.size.height < 700
+            // Keep Stop (or Skip) still when a hint arrives or the phone scrolls.
+            // Short windows need room for a wrapped label and usable scroll area.
+            let pinLeave = space.size.height >= (typeSize.isAccessibilitySize ? 480 : 300)
             Group {
                 if sideBySide {
                     HStack(alignment: .top, spacing: 32) {
-                        ScrollView { VStack(spacing: 16) { guide; leaveButton } }
+                        VStack(spacing: 16) {
+                            ScrollView {
+                                VStack(spacing: 16) {
+                                    guide
+                                    if !pinLeave { leaveButton }
+                                }
+                            }
                             .accessibilityLabel("Practice guidance")
                             .solidEdges()
-                            .frame(maxWidth: 400)
                             .id(model.session.stepIndex)
-                        phoneScroll(withLeave: false).frame(maxWidth: 440)
+                            if pinLeave { leaveButton }
+                        }
+                        .frame(maxWidth: 400)
+                        phoneScroll.frame(maxWidth: 440)
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity)
                 } else if needsOneScroll {
-                    // Large text or a short window can leave no room for the
-                    // phone under a pinned guide. Keep both reachable.
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            VStack(spacing: 16) { guide.id("guide"); phone; leaveButton }.padding(16)
-                        }
-                        .solidEdges()
-                        .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
-                        .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
-                        .onChange(of: model.helpTarget) { _, id in
-                            if model.note == nil { scroll(proxy, to: id) }
+                    // Let the guide and phone scroll together at large sizes.
+                    VStack(spacing: 8) {
+                        combinedScroll(includesLeave: !pinLeave)
+                        if pinLeave {
+                            leaveButton.padding(.horizontal, 16).padding(.bottom, 8)
                         }
                     }
                 } else {
                     VStack(spacing: 8) {
                         guide
-                        phoneScroll(withLeave: true)
+                        phoneScroll
+                        leaveButton
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.vertical, 8)
                 }
             }
         }
@@ -85,23 +91,40 @@ struct RehearsalView: View {
     private var leaveButton: some View {
         Button(leaveTitle) { leave(model) }
             .buttonStyle(QuietButtonStyle())
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("leave")
     }
 
-    private func phoneScroll(withLeave: Bool) -> some View {
+    private var phoneScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                phone.id("phoneTop").padding(4)
+            }
+            .accessibilityLabel("Practice phone")
+            .scrollBounceBehavior(.basedOnSize)
+            .solidEdges()
+            .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
+            .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
+        }
+    }
+
+    private func combinedScroll(includesLeave: Bool) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 16) {
-                    phone.id("phoneTop")
-                    if withLeave { leaveButton }
+                    guide.id("guide")
+                    phone
+                    if includesLeave { leaveButton }
                 }
-                .padding(4)
+                .padding(16)
             }
-                .accessibilityLabel("Practice phone")
-                .scrollBounceBehavior(.basedOnSize)
-                .solidEdges()
-                .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
-                .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
+            .accessibilityLabel("Practice guidance and phone")
+            .solidEdges()
+            .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
+            .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
+            .onChange(of: model.helpTarget) { _, id in
+                if model.note == nil { scroll(proxy, to: id) }
+            }
         }
     }
 
@@ -132,13 +155,16 @@ struct RehearsalView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Kept compact so that every choice on the practice phone is visible
-    /// without scrolling on a standard iPhone at the default text size.
+    /// The guide wraps independently of the phone and the exit control.
     private var guide: some View {
         VStack(alignment: .leading, spacing: 8) {
             // One row when it fits, two when the text is larger.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) { status; Spacer(); count }
+                HStack(alignment: .firstTextBaseline) {
+                    status.fixedSize()
+                    Spacer(minLength: 12)
+                    count.fixedSize()
+                }
                 VStack(alignment: .leading, spacing: 6) { status; count }
             }
             Text(model.step.goal)
@@ -164,7 +190,7 @@ struct RehearsalView: View {
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 Button("Help me", action: model.askForHelp).accessibilityIdentifier("help")
                 Button("Say it again", action: model.repeatGoal).accessibilityIdentifier("repeat")
@@ -268,7 +294,11 @@ struct SummaryView: View {
 
     var body: some View {
         Page {
-            Text(headline).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).accessibilityIdentifier("headline")
+            Text(verbatim: headline)
+                .font(.largeTitle.bold())
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("headline")
             if session.outcome == .completed {
                 Text(session.rehearsal.closing).font(.title3)
             }
@@ -323,7 +353,7 @@ private struct SizeQuestion: View {
         Card {
             Text("Would larger buttons be more comfortable?").font(.title3.weight(.semibold))
             Text("Some taps landed close to the edge. You can change this at any time in Settings.").font(.body)
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 Button("Yes, larger") { app.preferences.targetSize = size }
                 Button("Keep as is") { app.preferences.declinedSizes.insert(size) }

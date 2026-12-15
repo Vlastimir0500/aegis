@@ -39,7 +39,7 @@ def names(device):
     other = "iOS" if device == "mac" else "macOS"
     source = re.sub(r"#if os\(" + other + r"\).*?#endif", "", source, flags=re.S)
     methods = re.findall(r"func (test\w+)\(", source)
-    check(len(methods) >= (11 if device == "mac" else 19), "Missing UI coverage")
+    check(len(methods) >= (11 if device == "mac" else 20), "Missing UI coverage")
     return sorted(methods)
 
 
@@ -54,10 +54,9 @@ def ui_passed(log, device, subset=None):
 
 def checkpoints(device):
     source = (ROOT / "AEGISUITests/AEGISUITests.swift").read_text(encoding="utf8")
-    if device == "mac":
-        expected = re.findall(r'try auditPosition\("(mac-[\w-]+)"', source)
-    else:
-        expected = re.findall(r'try audit\("([\w-]+)"\)', source)
+    planned = re.findall(r'try audit\("([\w-]+)"\)', source)
+    expected = [name for name in planned if name.startswith("mac-") == (device == "mac")]
+    if device != "mac":
         for scenario, count in (("deliveryMessage", 5), ("videoCall", 5), ("payBill", 5), ("unfamiliarScreen", 3)):
             expected.extend(f"{scenario}-{n + 1}" for n in range(count))
     check(len(set(expected)) == len(expected) >= (6 if device == "mac" else 60), "Incomplete audit plan")
@@ -65,9 +64,19 @@ def checkpoints(device):
 
 
 def audit_passed(log, device):
-    actual = sorted(re.findall(r"AEGIS_AUDIT_OK \[([\w-]+)\]", log))
     expected = checkpoints(device)
-    check(actual == expected, f"{device} incomplete audit evidence. Missing {sorted(set(expected)-set(actual))}")
+    check(not re.search(r"^AUDIT \[", log, re.M), f"Unresolved finding on {device}")
+    receipts = re.findall(r"^AEGIS_AUDIT_OK \[([\w-]+)\] areas=([1-9]\d*)\s*$", log, re.M)
+    actual = sorted(name for name, _ in receipts)
+    check(actual == expected and log.count("AEGIS_AUDIT_OK [") == len(expected),
+          f"{device} incomplete audit evidence. Missing {sorted(set(expected)-set(actual))}")
+    sweeps = re.findall(r"^AUDITED \[([\w-]+)\] area ([1-9]\d*): ([1-9]\d*) positions\s*$", log, re.M)
+    check(len(sweeps) == log.count("AUDITED [") == sum(int(n) for _, n in receipts),
+          f"{device} incomplete scroll evidence")
+    for name, count in receipts:
+        areas = sorted(int(i) for screen, i, _ in sweeps if screen == name)
+        check(areas == list(range(1, int(count) + 1)), f"{device} missing or repeated area on {name}")
+    check(all(int(positions) <= 40 for _, _, positions in sweeps), f"{device} scroll limit reached")
 
 
 def manifest(folder):
