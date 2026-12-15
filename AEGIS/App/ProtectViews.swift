@@ -46,9 +46,7 @@ struct ConcernMeter: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.35).delay(Double(i) * 0.12), value: shown)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Level of concern")
-        .accessibilityValue("\(concern.segments) of 3")
+        .accessibilityHidden(true) // The heading includes the numeric level.
         .onAppear { shown = concern.segments }
         .onChange(of: concern) { _, new in shown = new.segments }
     }
@@ -59,6 +57,8 @@ struct ConcernMeter: View {
 struct ConcernHeader: View {
     var concern: Concern
     @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var headingFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -72,6 +72,10 @@ struct ConcernHeader: View {
                     .font(.title.bold())
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text(verbatim: concern.title))
+                    .accessibilityValue("Level of concern, \(concern.segments) of 3")
+                    .accessibilityFocused($headingFocused)
                     .accessibilityIdentifier("concernTitle")
             }
             ConcernMeter(concern: concern)
@@ -82,8 +86,11 @@ struct ConcernHeader: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(concern.soft, in: .rect(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(concern.tint.opacity(0.5), lineWidth: 1.5) }
-        .onAppear { appeared = true }
+        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(concern.tint, lineWidth: 1.5) }
+        .onAppear {
+            appeared = !reduceMotion
+            headingFocused = true
+        }
         .sensoryFeedback(trigger: concern) { _, new in
             switch new {
             case .noSignsFound: nil
@@ -102,10 +109,15 @@ struct MarkedMessage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("The message, with the words that matter marked").font(.headline).foregroundStyle(Color.quietInk)
+            Text("Words to notice").font(.headline).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            if assessment.text.count > 1_200 {
+                Text("Showing an excerpt. Choose a sign below to see its wording.").font(.body)
+            }
             Text(marked)
                 .font(.title3)
-                .textSelection(.enabled)
+                .textSelection(.disabled)
+                .allowsHitTesting(false)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.card, in: .rect(cornerRadius: 18))
@@ -114,8 +126,16 @@ struct MarkedMessage: View {
     }
 
     private var marked: AttributedString {
-        let shown = String(assessment.text.prefix(1_200))
-        var a = AttributedString(shown)
+        let full = assessment.text
+        let chosen = assessment.cues.first { $0.kind == selected }?.quote
+        let start: String.Index
+        if let chosen, let range = full.range(of: chosen, options: .caseInsensitive) {
+            start = full.count > 1_200 ? full.index(range.lowerBound, offsetBy: -80, limitedBy: full.startIndex) ?? full.startIndex : full.startIndex
+        } else {
+            start = full.startIndex
+        }
+        let shown = full[start...].prefix(1_200)
+        var a = AttributedString(String(shown))
         let quotes = assessment.cues.map { ($0.quote, $0.kind == selected) } + assessment.links.map { ($0.original, selected == .link) }
         for (quote, isSelected) in quotes where !quote.isEmpty {
             guard let r = a.range(of: quote, options: .caseInsensitive) else { continue }
@@ -123,7 +143,8 @@ struct MarkedMessage: View {
             a[r].foregroundColor = isSelected ? Color.paper : Color.ink
             a[r].underlineStyle = Text.LineStyle.single
         }
-        if assessment.text.count > shown.count { a.append(AttributedString(" …")) }
+        if start > full.startIndex { a = AttributedString("… ") + a }
+        if shown.endIndex < full.endIndex { a.append(AttributedString(" …")) }
         return a
     }
 }
@@ -149,7 +170,7 @@ struct SignCards: View {
                                 .foregroundStyle(Color.aegis)
                                 .accessibilityHidden(true)
                         }
-                        Text("“\(cue.quote)”").font(.body).foregroundStyle(Color.quietInk)
+                        Text(verbatim: "“\(cue.quote)”").font(.body).foregroundStyle(Color.quietInk)
                         Text(cue.kind.explanation).font(.body)
                     }
                     .multilineTextAlignment(.leading)
@@ -170,23 +191,25 @@ struct SignCards: View {
     }
 }
 
-// MARK: Where a link really goes
+// MARK: Address clues
 
 struct LinkBreakdown: View {
     var links: [LinkAnalysis]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Where the links really go").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text("AEGIS read these addresses without opening them. Only the marked part decides who runs the website.")
+            Text("Addresses in this message").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("linkBreakdown")
+            Text("The bold part is a clue. AEGIS did not open the address. It cannot verify who runs the site or where the link might lead.")
                 .font(.body)
                 .foregroundStyle(Color.quietInk)
             ForEach(links) { link in
                 Card {
                     Text(address(link))
                         .font(.title3)
-                        .textSelection(.enabled)
-                        .accessibilityLabel("Goes to \(link.destination)")
+                        .textSelection(.disabled)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel(Text(verbatim: "Address includes \(link.destination)"))
                         .accessibilityIdentifier("linkDestination")
                     if link.findings.isEmpty {
                         Text("Nothing unusual in how this address is written. That cannot show who runs the website.")
@@ -197,7 +220,7 @@ struct LinkBreakdown: View {
                             Label(finding.sign.title, systemImage: finding.sign.weight >= 3 ? "exclamationmark.triangle" : "info.circle")
                                 .font(.headline)
                                 .foregroundStyle(finding.sign.weight >= 3 ? Color.alert : Color.ink)
-                            Text(finding.detail).font(.body)
+                            Text(verbatim: finding.detail).font(.body)
                             Text(finding.sign.explanation).font(.body).foregroundStyle(Color.quietInk)
                         }
                         .accessibilityElement(children: .combine)
@@ -205,12 +228,11 @@ struct LinkBreakdown: View {
                 }
             }
         }
-        .accessibilityIdentifier("linkBreakdown")
     }
 }
 
 extension LinkBreakdown {
-    /// The deciding part in bold and color, the rest quiet.
+    /// Emphasize the estimated domain while preserving the visible prefix.
     func address(_ link: LinkAnalysis) -> AttributedString {
         var before = AttributedString(link.prefix)
         before.foregroundColor = Color.quietInk
@@ -223,36 +245,92 @@ extension LinkBreakdown {
 
 // MARK: Reaching a trusted person
 
+/// The only external handoff is a number entered separately by the person.
 enum Reach {
-    static func call(_ p: TrustedPerson) -> URL? { p.dialable.flatMap { URL(string: "tel:\($0)") } }
+    case call, text
 
-    /// A text with the message attached, so the person does not have to copy it.
-    static func text(_ p: TrustedPerson, about message: String? = nil) -> URL? {
-        guard let number = p.dialable else { return nil }
-        guard let message, !message.isEmpty else { return URL(string: "sms:\(number)") }
-        let body = "Could you look at this message I received before I do anything? \"\(message.prefix(600))\""
-        let encoded = body.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        return URL(string: "sms:\(number)&body=\(encoded)")
+    func destination(for person: TrustedPerson) -> URL? {
+        guard let number = person.dialable else { return nil }
+        switch self {
+        case .call: return URL(string: "tel:\(number)")
+        case .text: return URL(string: "sms:\(number)")
+        }
     }
 }
 
-/// Call and text buttons for the trusted person, or a way to add one.
+/// Keep the name and number visible before an optional handoff. This view has
+/// no reference to message text, extracted signs, links, codes or images.
+struct TrustedAction<Content: View>: View {
+    let person: TrustedPerson
+    let channel: Reach
+    @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var app
+    @State private var reviewing: TrustedPerson?
+
+    var body: some View {
+        Button { reviewing = person } label: { content }
+            .accessibilityLabel(Text(verbatim: channel == .call ? "Call \(person.name)" : "Ask \(person.name) by text"))
+            .accessibilityHint("Review the name and number before you decide")
+            .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) {
+                Page {
+                    if let reviewing, app.preferences.trustedPeople.contains(reviewing),
+                       let url = channel.destination(for: reviewing) {
+                        Text(channel == .call ? "Review this call" : "Review this text")
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text(verbatim: reviewing.name).font(.title2.weight(.semibold))
+                        Text(verbatim: reviewing.phone).font(.title3.monospacedDigit())
+                            .accessibilityIdentifier("trustedRecipient")
+                        Text("Check that this is a number you already trust. If you continue, AEGIS shares only the number with the other app.")
+                            .font(.title3)
+                            .accessibilityIdentifier("trustedPrivacy")
+                        if channel == .text {
+                            Text("No message or screenshot is attached. You could write “Could you call me? I need a second opinion.”")
+                                .font(.body)
+                                .accessibilityIdentifier("textPrivacy")
+                        }
+                        Text("If this device cannot make the connection, use the number above on your phone.")
+                            .font(.body).foregroundStyle(Color.quietInk)
+                        Link(destination: url) {
+                            Text(channel == .call ? "Continue to call" : "Open Messages")
+                        }
+                        .buttonStyle(MainButtonStyle())
+                        .accessibilityIdentifier("continueTrusted")
+                    } else {
+                        Text("This person is no longer available.").font(.title3)
+                    }
+                    Button("Cancel") { reviewing = nil }
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("cancelTrusted")
+                }
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 500)
+                #endif
+            }
+    }
+}
+
+/// A number can come only from the person's separately saved trusted list.
 struct TrustedButtons: View {
-    var message: String?
     @Environment(AppModel.self) private var app
 
     var body: some View {
         if let person = app.preferences.trusted {
             VStack(spacing: 12) {
-                if let url = Reach.text(person, about: message) {
-                    Link(destination: url) { Label("Ask \(person.name) by text", systemImage: "message") }
-                        .buttonStyle(MainButtonStyle())
-                        .accessibilityIdentifier("textTrusted")
+                TrustedAction(person: person, channel: .text) {
+                    Label("Ask \(person.name) by text", systemImage: "message")
                 }
-                if let url = Reach.call(person) {
-                    Link(destination: url) { Label("Call \(person.name)", systemImage: "phone") }
+                .buttonStyle(MainButtonStyle())
+                .accessibilityIdentifier("textTrusted")
+                TrustedAction(person: person, channel: .call) {
+                    Label("Call \(person.name)", systemImage: "phone")
+                }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("callTrusted")
+                if app.preferences.trustedPeople.count > 1 {
+                    NavigationLink("Choose someone else", value: Destination.trusted)
                         .buttonStyle(QuietButtonStyle())
-                        .accessibilityIdentifier("callTrusted")
+                        .accessibilityIdentifier("chooseAnotherTrusted")
                 }
             }
         } else {
@@ -270,6 +348,8 @@ struct TrustedPeopleView: View {
     @State private var name = ""
     @State private var phone = ""
     @State private var saved = 0
+    @State private var pendingRemoval: TrustedPerson?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var field: Int?
 
     private var draft: TrustedPerson { TrustedPerson(name: name.trimmingCharacters(in: .whitespaces), phone: phone) }
@@ -277,25 +357,31 @@ struct TrustedPeopleView: View {
     var body: some View {
         Page {
             Text("Someone to ask").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Choose a person you trust to look at a message before you act. AEGIS keeps their name and number on this device and never contacts them by itself.")
+            Text("Choose someone you know. Use a number you already trust. The first person appears on Home. AEGIS stores their name and number here and never contacts them on its own.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
+            if let warning = app.storageWarning { Label(warning, systemImage: "exclamationmark.circle") }
             ForEach(Array(app.preferences.trustedPeople.enumerated()), id: \.offset) { i, person in
                 Card {
-                    Text(person.name).font(.title3.weight(.semibold))
-                    Text(person.phone).font(.body).foregroundStyle(Color.quietInk)
-                    HStack(spacing: 12) {
-                        if let url = Reach.call(person) {
-                            Link(destination: url) { Label("Call", systemImage: "phone") }.buttonStyle(QuietButtonStyle())
-                        }
-                        Button(role: .destructive) { app.preferences.trustedPeople.remove(at: i) } label: {
-                            Label("Remove", systemImage: "trash")
-                        }
-                        .buttonStyle(QuietButtonStyle())
-                        .accessibilityIdentifier("removeTrusted\(i)")
+                    Text(verbatim: person.name)
+                        .font(.title3.weight(.semibold))
+                        .accessibilityIdentifier("trustedPerson\(i)")
+                    Text(verbatim: person.phone).font(.body).foregroundStyle(Color.quietInk)
+                    let layout = typeSize >= .xLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                    layout {
+                        TrustedAction(person: person, channel: .call) { Label("Call", systemImage: "phone") }
+                            .accessibilityIdentifier("reviewCall\(i)")
+                        TrustedAction(person: person, channel: .text) { Label("Text", systemImage: "message") }
+                            .accessibilityIdentifier("reviewText\(i)")
                     }
+                    .buttonStyle(QuietButtonStyle())
+                    Button(role: .destructive) { pendingRemoval = person } label: {
+                        Label("Remove", systemImage: "trash")
+                    }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityLabel(Text(verbatim: "Remove \(person.name)"))
+                    .accessibilityIdentifier("removeTrusted\(i)")
                 }
-                .accessibilityIdentifier("trustedPerson\(i)")
             }
             if app.preferences.trustedPeople.count < Preferences.maximumTrustedPeople {
                 VStack(alignment: .leading, spacing: 12) {
@@ -319,17 +405,30 @@ struct TrustedPeopleView: View {
                         #endif
                         .accessibilityIdentifier("trustedPhone")
                     if !phone.isEmpty && draft.dialable == nil {
-                        Text("Use digits, spaces, brackets or dashes, with + only at the start.")
+                        Text("Enter 3 to 15 digits. Spaces, brackets and dashes are fine. Put + only at the start.")
                             .font(.body)
                             .foregroundStyle(Color.alert)
                     }
                     Button("Save this person", action: save)
                         .buttonStyle(MainButtonStyle())
                         .disabled(!draft.isComplete)
-                        .opacity(draft.isComplete ? 1 : 0.55)
+                        .accessibilityHint(draft.isComplete ? "Saves the name and number on this device" : "Enter a name and valid phone number first")
                         .accessibilityIdentifier("saveTrusted")
                 }
             }
+        }
+        .confirmationDialog("Remove this person from AEGIS?", isPresented: Binding(
+            get: { pendingRemoval != nil },
+            set: { if !$0 { pendingRemoval = nil } }
+        ), titleVisibility: .visible, presenting: pendingRemoval) { person in
+            Button("Remove", role: .destructive) {
+                if let index = app.preferences.trustedPeople.firstIndex(of: person) {
+                    app.preferences.trustedPeople.remove(at: index)
+                }
+            }
+            Button("Keep", role: .cancel) {}
+        } message: { person in
+            Text(verbatim: "\(person.name) · \(person.phone)")
         }
         .sensoryFeedback(.success, trigger: saved)
         .navigationTitle("Someone to ask")
@@ -344,38 +443,46 @@ struct TrustedPeopleView: View {
         name = ""
         phone = ""
         field = nil
-        saved += 1
-        AccessibilityNotification.Announcement("Saved").post()
+        if let warning = app.storageWarning {
+            AccessibilityNotification.Announcement(warning).post()
+        } else {
+            saved += 1
+            AccessibilityNotification.Announcement("Saved").post()
+        }
     }
 }
 
 // MARK: Recovery
 
 struct RecoveryView: View {
+    @Environment(\.targetHeight) private var height
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         Page {
             Text("Let’s take this one step at a time").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("You noticed something, which is the most important step. These tricks are made by professionals to catch careful people.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
-            TrustedButtons()
             Text("What happened?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             VStack(spacing: 10) {
                 ForEach(Mishap.allCases) { m in
                     NavigationLink(value: Destination.recoverySteps(m)) {
                         HStack(spacing: 14) {
-                            Image(systemName: m.symbol)
-                                .font(.title2)
-                                .foregroundStyle(m == .stillTalking ? Color.alert : Color.aegis)
-                                .frame(width: 34)
-                                .accessibilityHidden(true)
+                            if !typeSize.isAccessibilitySize {
+                                Image(systemName: m.symbol)
+                                    .font(.title2)
+                                    .foregroundStyle(m == .stillTalking ? Color.alert : Color.aegis)
+                                    .frame(width: 34)
+                                    .accessibilityHidden(true)
+                            }
                             Text(m.title).font(.title3).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.forward").foregroundStyle(Color.quietInk).accessibilityHidden(true)
                         }
                         .foregroundStyle(Color.ink)
                         .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
                         .background(m == .stillTalking ? Color.alertSoft : Color.card, in: .rect(cornerRadius: 18))
                         .contentShape(.rect(cornerRadius: 18))
                     }
@@ -383,6 +490,7 @@ struct RecoveryView: View {
                     .accessibilityIdentifier("mishap-\(m.rawValue)")
                 }
             }
+            TrustedButtons()
         }
         .navigationTitle("Something went wrong")
         #if os(iOS)
@@ -397,6 +505,8 @@ struct RecoveryStepsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var done: Set<Int> = []
     @State private var voice = Voice()
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let steps = mishap.steps
@@ -407,7 +517,7 @@ struct RecoveryStepsView: View {
                 Text(verbatim: progress)
                     .font(.headline)
                     .foregroundStyle(Color.quietInk)
-                    .contentTransition(.numericText())
+                    .contentTransition(reduceMotion ? .identity : .numericText())
                     .accessibilityLabel(Text(verbatim: progress))
                     .accessibilityIdentifier("recoveryProgress")
                 ProgressView(value: Double(done.count), total: Double(steps.count))
@@ -415,8 +525,12 @@ struct RecoveryStepsView: View {
                     .accessibilityHidden(true)
             }
             Button {
-                voice.say(steps.enumerated().map { "Step \($0.offset + 1). \($0.element.title). \($0.element.detail)" }.joined(separator: " "),
-                          rate: app.preferences.speechRate)
+                let words = steps.enumerated().map { "Step \($0.offset + 1). \($0.element.title). \($0.element.detail)" }.joined(separator: " ")
+                if voiceOver {
+                    AccessibilityNotification.Announcement(words).post()
+                } else {
+                    voice.say(words, rate: app.preferences.speechRate)
+                }
             } label: { Label("Read these steps aloud", systemImage: "speaker.wave.2") }
                 .buttonStyle(QuietButtonStyle())
                 .accessibilityIdentifier("readSteps")
@@ -432,7 +546,7 @@ struct RecoveryStepsView: View {
                             Image(systemName: isDone ? "checkmark.circle.fill" : "\(i + 1).circle")
                                 .font(.title)
                                 .foregroundStyle(Color.aegis)
-                                .contentTransition(.symbolEffect(.replace))
+                                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(step.title).font(.title3.weight(.semibold))
@@ -446,7 +560,8 @@ struct RecoveryStepsView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isDone ? .isSelected : [])
-                    .accessibilityHint(isDone ? "Marked done" : "Marks this step done")
+                    .accessibilityLabel(Text(verbatim: "Step \(i + 1). \(step.title). \(step.detail)"))
+                    .accessibilityHint(isDone ? "Removes the checkmark" : "Marks this step done")
                     .accessibilityIdentifier("step-\(i)")
                     if step.contactsTrustedPerson { TrustedButtons() }
                 }
@@ -461,12 +576,14 @@ struct RecoveryStepsView: View {
                         .foregroundStyle(Color.aegis)
                     Text("If something else happens, come back here. Asking for help early is always worth it.").font(.body)
                 }
-                .transition(.scale(scale: 0.95).combined(with: .opacity))
+                .transition(reduceMotion ? .identity : .scale(scale: 0.95).combined(with: .opacity))
                 .accessibilityIdentifier("recoveryDone")
             }
         }
         .sensoryFeedback(trigger: done.count) { _, new in new == steps.count ? .success : nil }
         .onDisappear { voice.stop() }
+        .onChange(of: voiceOver) { _, enabled in if enabled { voice.stop() } }
+        .onChange(of: phase) { _, state in if state != .active { voice.stop() } }
         .navigationTitle("What to do now")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -488,19 +605,19 @@ struct ProtectionSetupView: View {
     private let settings = [
         Setting(id: "unknownSenders", title: "Sort texts from unknown senders",
                 path: "Settings › Apps › Messages › Screen Unknown Senders. On iOS 18 it is called Filter Unknown Senders.",
-                why: "Texts from numbers that are not in your contacts wait in a separate list instead of interrupting you.", symbol: "person.crop.circle.badge.questionmark"),
+                why: "You can review these texts separately. Some alerts may still come through.", symbol: "person.crop.circle.badge.questionmark"),
         Setting(id: "spam", title: "Filter spam",
-                path: "Settings › Apps › Messages › Filter Spam.",
+                path: "On iOS 26 or later, open Settings › Apps › Messages › Filter Spam.",
                 why: "Your iPhone moves likely junk to a Spam folder, where links stay off until you move the message back.", symbol: "xmark.bin"),
         Setting(id: "callers", title: "Screen unknown callers",
-                path: "Settings › Apps › Phone › Screen Unknown Callers. On iOS 18 use Silence Unknown Callers.",
+                path: "In Settings › Apps › Phone, look for Ask Reason for Calling or Silence. On iOS 18 use Silence Unknown Callers.",
                 why: "Your iPhone can ask an unknown caller why they are calling before it rings, or send them to voicemail.", symbol: "phone.badge.waveform"),
         Setting(id: "stolenDevice", title: "Turn on Stolen Device Protection",
-                path: "Settings › Face ID & Passcode › Stolen Device Protection.",
-                why: "If someone learns your passcode, important changes still need your face or fingerprint and, away from home, a delay.", symbol: "lock.shield"),
+                path: "In Settings, open Face ID & Passcode or Touch ID & Passcode, then Stolen Device Protection.",
+                why: "Certain actions require your face or fingerprint. Some changes may also require a wait.", symbol: "lock.shield"),
         Setting(id: "report", title: "Report junk when you see it",
-                path: "In Messages, open the conversation and tap Report Junk under the message.",
-                why: "Reporting helps Apple and your carrier spot the same messages sent to other people.", symbol: "exclamationmark.bubble"),
+                path: "In Messages, look for Report Spam or Report Junk below a message from an unknown sender.",
+                why: "Reporting can share the message with Apple or your carrier and delete it. Keep any records you need first.", symbol: "exclamationmark.bubble"),
     ]
 
     @State private var done: Set<String> = []
@@ -509,7 +626,7 @@ struct ProtectionSetupView: View {
     var body: some View {
         Page {
             Text("Let your iPhone help too").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Apple keeps your messages and calls private, even from apps like AEGIS. So AEGIS cannot screen them for you. These settings on your iPhone can, and they work all the time.")
+            Text("Use this guide on your iPhone. A checkmark records what you reviewed here. It does not change your settings. Options depend on your software, carrier and region.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
             ForEach(settings) { s in
@@ -522,7 +639,7 @@ struct ProtectionSetupView: View {
                             .font(.title2)
                             .foregroundStyle(Color.aegis)
                             .frame(width: 36)
-                            .contentTransition(.symbolEffect(.replace))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(s.title).font(.title3.weight(.semibold))
@@ -548,7 +665,7 @@ struct ProtectionSetupView: View {
                 .foregroundStyle(Color.quietInk)
         }
         .sensoryFeedback(.selection, trigger: done)
-        .navigationTitle("Protect this iPhone")
+        .navigationTitle("iPhone settings guide")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

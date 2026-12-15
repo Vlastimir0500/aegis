@@ -2,8 +2,7 @@ import Foundation
 
 /// What to do after responding to a message or call that may not be genuine.
 ///
-/// The steps are general first aid, written to be safe to follow in any
-/// country. They never promise that money can be recovered.
+/// General first steps. Reporting options and remedies vary by place and provider.
 public enum Mishap: String, CaseIterable, Codable, Sendable, Identifiable {
     case stillTalking, tappedLink, sharedPassword, sharedCode, paidByCard, paidOtherWay, gaveRemoteAccess, sharedDetails
 
@@ -13,9 +12,9 @@ public enum Mishap: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .stillTalking: "Someone is calling or messaging me right now"
         case .tappedLink: "I tapped a link"
-        case .sharedPassword: "I typed a password on a website"
+        case .sharedPassword: "I entered or shared a password"
         case .sharedCode: "I shared a code that was sent to me"
-        case .paidByCard: "I paid with a card or bank transfer"
+        case .paidByCard: "I used a card, bank transfer or payment app"
         case .paidOtherWay: "I paid with gift cards, cash or crypto"
         case .gaveRemoteAccess: "I let someone into my phone or computer"
         case .sharedDetails: "I gave personal details"
@@ -36,23 +35,23 @@ public enum Mishap: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 
     public var steps: [RecoveryStep] {
-        let bank = RecoveryStep("Call your bank", "Use the number on the back of your card or on a statement, not one from the message. Say what happened and ask them to watch your account.")
-        let trusted = RecoveryStep("Tell someone you trust", "You have done nothing to be ashamed of. These tricks are made by professionals to catch careful people.", contactsTrustedPerson: true)
-        let report = RecoveryStep("Report it", "In Messages, use Report Junk. In the US and UK you can also forward a text to 7726. Your bank or local police can tell you where else to report.")
-        let password = RecoveryStep("Change that password", "Open the real app or type the address yourself, then change the password. If you used it anywhere else, change it there too.")
+        let bank = RecoveryStep("If banking details were involved, call your bank now", "Use the number on your card or statement. Tell them what happened and ask how to protect the account.")
+        let trusted = RecoveryStep("Tell someone you trust", "This can happen to anyone. Ask someone to sit with you as you take the next step. Keep passwords and codes private.", contactsTrustedPerson: true)
+        let report = RecoveryStep("Keep a record and report it", "Save relevant messages and receipts first. Ask your local consumer protection service or police how to report it. In Messages, use Report Junk if offered.")
+        let password = RecoveryStep("Change that password now", "Use the account’s own app on a device you trust. If you can’t sign in, use its account recovery option. Replace that password anywhere else you used it.")
         switch self {
         case .stillTalking:
             return [
-                RecoveryStep("Hang up or stop replying", "It is not rude. A genuine caller will understand, and you can call back on a number you already know."),
-                RecoveryStep("Don’t move money or share codes", "No real bank, government office or company will ask you to move money to keep it safe."),
+                RecoveryStep("Hang up or stop replying", "It’s okay to end the conversation. You can take time to check."),
+                RecoveryStep("Don’t move money or share codes", "If someone tells you to move money to protect it, pause and call your bank directly."),
                 RecoveryStep("Check by a route you choose", "Find the organization’s number on a card, a bill or its own app, and call that."),
                 trusted,
             ]
         case .tappedLink:
             return [
-                RecoveryStep("Close the page", "If you typed nothing and downloaded nothing, opening a page is usually where it ends."),
-                RecoveryStep("Think back on what you entered", "If you typed a password, card number or code, choose that from the list too."),
-                RecoveryStep("Keep your iPhone up to date", "In Settings, check Software Update. Updates fix the weaknesses that harmful pages look for."),
+                RecoveryStep("Close the page", "Leave any downloads unopened. Don’t enter more information or call a number on that page."),
+                RecoveryStep("Think back on what you entered", "If you entered a password or code, follow those steps too. If you gave card or bank details, call the number on your card or statement now."),
+                RecoveryStep("Check your device", "Check for software updates in Settings. If you downloaded something or allowed access, ask the device maker’s support team for help using contact details you already trust."),
                 trusted,
             ]
         case .sharedPassword:
@@ -62,34 +61,36 @@ public enum Mishap: String, CaseIterable, Codable, Sendable, Identifiable {
                     trusted]
         case .sharedCode:
             return [
-                RecoveryStep("Contact that organization now", "A code lets someone sign in or approve something as you. Call the organization using a number you already know."),
-                password,
+                RecoveryStep("Contact the organization now", "Use contact details you already trust. Explain that you shared a code. Ask what it could approve and whether they can stop it."),
+                RecoveryStep("Check the account", "Look for changes you did not make. If you shared a password too, change it now through the account’s own app."),
                 bank,
                 trusted,
             ]
         case .paidByCard:
-            return [bank,
-                    RecoveryStep("Ask about stopping or reversing the payment", "Banks can sometimes stop a payment or dispute it, especially when you call quickly. They cannot always."),
+            return [RecoveryStep("Contact the payment provider now", "Call your bank or card issuer using the number on your card or statement. For a payment app, open it yourself and contact its support team."),
+                    RecoveryStep("Ask about stopping or reversing the payment", "Explain what happened and ask whether they can stop the payment or refund you. This may depend on how you paid."),
                     RecoveryStep("Watch your statements", "Look for small test payments as well as large ones over the next few weeks."),
                     report, trusted]
         case .paidOtherWay:
             return [
-                RecoveryStep("Contact the company that issued it", "For gift cards, call the card company’s number from the card or its website. Keep the card and receipt."),
-                RecoveryStep("Keep every record", "Save messages, receipts, wallet addresses and names used. Don’t delete the conversation."),
-                RecoveryStep("Expect follow-up offers to recover money", "People who promise to get your money back for a fee are often part of the same trick."),
+                RecoveryStep("Contact the provider now", "For a gift card, call the issuer using the number on the card. For crypto, contact the exchange or cash machine operator. Ask whether a refund is possible."),
+                RecoveryStep("If you sent cash, act quickly", "If it’s still in transit, ask the delivery service whether it can stop the delivery. If someone collected it, contact local police."),
+                RecoveryStep("Keep every record", "Keep the gift card, receipts and messages. Save any wallet addresses and names used."),
+                RecoveryStep("Be wary of offers to get your money back", "Don’t pay an upfront fee to someone who contacts you promising a refund."),
                 report, trusted,
             ]
         case .gaveRemoteAccess:
             return [
-                RecoveryStep("Disconnect", "Turn off Wi-Fi, or switch the computer off. This ends the other person’s connection."),
-                RecoveryStep("Remove the app they asked for", "Delete any screen-sharing or remote-control app you installed for them."),
+                RecoveryStep("Disconnect", "End screen sharing and the call. If you can’t do that, switch off the affected device. Use a different device to get help."),
+                RecoveryStep("Get help checking the device", "Contact the device maker or a support service you already trust. Ask them to check the device and help remove any unwanted remote access app."),
                 RecoveryStep("Change passwords from another device", "Start with email and banking, using a device they never touched."),
                 bank, trusted,
             ]
         case .sharedDetails:
             return [
-                RecoveryStep("Be ready for a follow-up message", "Details like your address or birthday make the next message sound more convincing."),
-                RecoveryStep("Ask your bank about extra protection", "Many banks and credit agencies can add a warning or freeze for your name."),
+                bank,
+                RecoveryStep("Ask about identity protection", "If you shared an identity document or number, contact the agency that issued it. Ask what steps are available where you live."),
+                RecoveryStep("Be ready for a follow-up message", "Someone who knows your address or birthday may sound convincing. Check using a number you already trust."),
                 report, trusted,
             ]
         }
@@ -130,5 +131,7 @@ public struct TrustedPerson: Equatable, Hashable, Codable, Sendable {
         return (3...15).contains(digits) ? out : nil
     }
 
-    public var isComplete: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && dialable != nil }
+    public var isComplete: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && dialable != nil
+    }
 }

@@ -11,7 +11,7 @@ struct CueList: View {
             ForEach(cues) { cue in
                 Card {
                     Text(cue.kind.title).font(.title3.weight(.semibold))
-                    Text("“\(cue.quote)”").font(.body).foregroundStyle(Color.quietInk)
+                    Text(verbatim: "“\(cue.quote)”").font(.body).foregroundStyle(Color.ink)
                     Text(cue.kind.explanation).font(.body)
                 }
                 .accessibilityElement(children: .combine)
@@ -28,6 +28,9 @@ struct MessageCheckView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var phase
+    @State private var showExamples = false
     @State private var text = ""
     @State private var picked: PhotosPickerItem?
     @State private var isReading = false
@@ -37,7 +40,6 @@ struct MessageCheckView: View {
     @State private var mayNotBeEnglish = false
     @State private var voice = Voice()
     @FocusState private var isTyping: Bool
-    @AccessibilityFocusState private var resultIsFocused: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -45,7 +47,10 @@ struct MessageCheckView: View {
                 .onChange(of: assessment) { _, found in
                     guard found != nil else { return }
                     withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("messageResult", anchor: .top) }
-                    resultIsFocused = true
+                }
+                .onChange(of: selected) { _, kind in
+                    guard kind != nil, !voiceOver else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("markedMessage", anchor: .top) }
                 }
                 .onChange(of: problem) { _, message in
                     guard let message else { return }
@@ -57,7 +62,11 @@ struct MessageCheckView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .onChange(of: voiceOver) { _, enabled in if enabled { voice.stop() } }
+        .onChange(of: phase) { _, state in if state != .active { voice.stop() } }
         .onChange(of: text) {
+            voice.stop()
+            showExamples = false
             assessment = nil
             selected = nil
             problem = nil
@@ -71,7 +80,7 @@ struct MessageCheckView: View {
     private var page: some View {
         Page {
             Text("Let’s look at it together").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-            Text("Paste the words or choose a screenshot. AEGIS checks it on this device, never opens its links, and clears its copy when you leave.")
+            Text("AEGIS checks the words on this device. It never opens the links and clears its copy when you leave. Leave out passwords and codes.")
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
             VStack(spacing: 12) {
@@ -83,8 +92,9 @@ struct MessageCheckView: View {
                     .padding(16)
                     .background(Color.card, in: .rect(cornerRadius: 18))
                     .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(isTyping ? Color.aegis : Color.line, lineWidth: isTyping ? 2.5 : 1) }
+                    .accessibilityLabel("Message to check")
                     .accessibilityIdentifier("messageText")
-                let sources = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                let sources = typeSize >= .xLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
                 sources {
                     PasteButton(payloadType: String.self) { strings in
                         let pasted = strings.joined(separator: "\n")
@@ -106,6 +116,7 @@ struct MessageCheckView: View {
                     .disabled(isReading)
                 }
             }
+            if text.isEmpty && !isReading { examples }
             if let problem {
                 Text(problem).font(.body).accessibilityIdentifier("messageProblem").id("messageProblem")
             }
@@ -125,19 +136,54 @@ struct MessageCheckView: View {
         }
     }
 
+    /// Examples stay local and never replace an existing draft.
+    private var examples: some View {
+        let choices = [
+            ("m05", "A parcel fee"), ("m01", "A new phone number"),
+            ("m02", "A locked account"), ("m07", "A call from support"), ("m09", "A friend running late")
+        ]
+        return VStack(spacing: 12) {
+            Button(showExamples ? "Hide examples" : "Try an example") { showExamples.toggle() }
+                .accessibilityIdentifier("showExamples")
+            if showExamples {
+                ForEach(choices, id: \.0) { id, title in
+                    if let sample = ScenarioLibrary.messages.first(where: { $0.id == id }) {
+                        Button(title) {
+                            isTyping = false
+                            text = sample.text
+                        }
+                        .accessibilityIdentifier("example-\(id)")
+                    }
+                }
+            }
+        }
+        .buttonStyle(QuietButtonStyle())
+    }
+
     @ViewBuilder private func result(_ a: MessageAssessment) -> some View {
-        if text.count > CueDetector.maximumLength {
-            Text("Only the first \(CueDetector.maximumLength) characters were checked. Clear this message and paste the next part to check it too.")
-                .font(.body)
-                .accessibilityIdentifier("partialMessage")
+        ConcernHeader(concern: a.concern)
+        if let note = a.coverageNote {
+            Text(note).font(.body).accessibilityIdentifier("partialMessage")
         }
         if mayNotBeEnglish {
             Text("AEGIS knows English wording best, so it may miss things in this message.").font(.body)
         }
-        ConcernHeader(concern: a.concern)
-            .accessibilityFocused($resultIsFocused)
+        NavigationLink(value: Destination.recovery) {
+            Label("I already replied, tapped or paid", systemImage: "lifepreserver")
+        }
+        .buttonStyle(QuietButtonStyle())
+        .accessibilityIdentifier("openRecovery")
+        Button {
+            if voiceOver {
+                AccessibilityNotification.Announcement(a.spokenSummary).post()
+            } else {
+                voice.say(a.spokenSummary, rate: app.preferences.speechRate)
+            }
+        } label: { Label("Read the guidance aloud", systemImage: "speaker.wave.2") }
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("readResult")
         if !a.cues.isEmpty || !a.links.isEmpty {
-            MarkedMessage(assessment: a, selected: selected)
+            MarkedMessage(assessment: a, selected: selected).id("markedMessage")
         }
         if !a.cues.isEmpty {
             Text("Things to notice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -151,18 +197,7 @@ struct MessageCheckView: View {
             Text("A way to check").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text("Leave the message alone for a moment. Open the organization’s own app, or call the number printed on your card or bill.").font(.body)
         }
-        TrustedButtons(message: text)
-        Button {
-            let signs = a.cues.map(\.kind.title) + a.linkFindings.map(\.finding.sign.title)
-            voice.say(([a.concern.title, a.concern.advice] + signs).joined(separator: ". "), rate: app.preferences.speechRate)
-        } label: { Label("Read this aloud", systemImage: "speaker.wave.2") }
-            .buttonStyle(QuietButtonStyle())
-            .accessibilityIdentifier("readResult")
-        NavigationLink(value: Destination.recovery) {
-            Label("I already replied, tapped or paid", systemImage: "lifepreserver")
-        }
-        .buttonStyle(QuietButtonStyle())
-        .accessibilityIdentifier("openRecovery")
+        TrustedButtons()
         let scenario = CueDetector.practice(for: a.cues)
         Button("Practice this: \(scenario.title.lowercased())") { practice(scenario) }
             .buttonStyle(MainButtonStyle())
@@ -188,13 +223,14 @@ struct MessageCheckView: View {
             return
         }
         problem = nil
+        let result = MessageChecker().assess(text)
         let language = NLLanguageRecognizer()
-        language.processString(String(text.prefix(CueDetector.maximumLength)))
+        language.processString(result.text)
         let english = language.languageHypotheses(withMaximum: 3)[.english] ?? 0
-        mayNotBeEnglish = text.count > 20 && english < 0.5
+        mayNotBeEnglish = result.text.count > 20 && english < 0.5
         selected = nil
         withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.2)) {
-            assessment = MessageChecker().assess(text)
+            assessment = result
         }
     }
 

@@ -34,7 +34,8 @@ struct IndexCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(parts) { p in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).font(.body)
+                            Text(p.name).font(.body).foregroundStyle(Color.ink)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(p.value.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? p.missing)
                                 .font(p.value == nil ? .body : .title3.weight(.semibold))
                                 .foregroundStyle(p.value == nil ? Color.quietInk : Color.ink)
@@ -186,7 +187,7 @@ struct SettingsView: View {
             }
             Card {
                 Text("Your privacy").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text("AEGIS remembers practice, tap positions within buttons and settings on this device. It reads only the message or picture you choose to share. Your device backup may include practice and settings.").font(.body)
+                Text("AEGIS stores practice, recent tap offsets, settings and any names and numbers you add. Device backups may include them. Checked messages and pictures are cleared when you leave. Calls and texts use only a number you choose.").font(.body)
                 if let warning = app.storageWarning { Label(warning, systemImage: "exclamationmark.circle") }
                 Button("Forget everything", role: .destructive) { isConfirmingErase = true }
                     .buttonStyle(QuietButtonStyle())
@@ -194,14 +195,15 @@ struct SettingsView: View {
             }
             Card {
                 Text("About").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text("People, companies, accounts, and messages in AEGIS are invented. AEGIS teaches phone skills. It does not assess or treat any health condition, and it cannot tell you whether a real message is genuine.").font(.body)
+                Text("The practice stories are fictional. Checking a real message can help you spot warning signs, but cannot prove who sent it. AEGIS does not assess or treat any health condition.").font(.body)
             }
         }
+        .accessibilityLabel("Practice and privacy settings")
         .navigationTitle("Settings")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .confirmationDialog("Forget all practice and settings?", isPresented: $isConfirmingErase, titleVisibility: .visible) {
+        .confirmationDialog("Forget all practice, settings and people you added?", isPresented: $isConfirmingErase, titleVisibility: .visible) {
             Button("Forget everything", role: .destructive) { app.eraseEverything() }
             Button("Keep", role: .cancel) {}
         }

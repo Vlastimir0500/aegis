@@ -216,7 +216,102 @@
       "source" : "SMS Phishing Dataset (Mishra and Soni 2022), doi:10.17632\/f45bkkt8pr.1, odd rows (held out)"
     }
   ],
-  "microsecondsPerMessage" : 214.9096318752707,
+  "microsecondsPerMessage" : 99.97459506279775,
+  "splitAudit" : {
+    "allMatchingUCI" : {
+      "ham" : 4208,
+      "smishing" : 251,
+      "spam" : 315
+    },
+    "heldOutMatchingTuning" : {
+      "ham" : 2,
+      "smishing" : 8
+    },
+    "heldOutMatchingUCI" : {
+      "ham" : 2109,
+      "smishing" : 123,
+      "spam" : 146
+    },
+    "heldOutWithoutTuningMatches" : {
+      "labels" : {
+        "ham" : {
+          "anyCue" : 40,
+          "atLeastStrong" : 3,
+          "atLeastWorthChecking" : 40,
+          "byConcern" : {
+            "noSignsFound" : 2372,
+            "strongSigns" : 3,
+            "worthChecking" : 37
+          },
+          "cueKinds" : {
+            "callback" : 1,
+            "credentials" : 2,
+            "impersonation" : 1,
+            "link" : 8,
+            "payment" : 1,
+            "prize" : 2,
+            "threat" : 1,
+            "urgency" : 24
+          },
+          "linkSigns" : {
+            "disguisedLetters" : 1
+          },
+          "messages" : 2412,
+          "withLink" : 10
+        },
+        "smishing" : {
+          "anyCue" : 301,
+          "atLeastStrong" : 46,
+          "atLeastWorthChecking" : 301,
+          "byConcern" : {
+            "noSignsFound" : 22,
+            "strongSigns" : 46,
+            "worthChecking" : 255
+          },
+          "cueKinds" : {
+            "callback" : 219,
+            "credentials" : 3,
+            "impersonation" : 29,
+            "link" : 77,
+            "prize" : 103,
+            "urgency" : 69
+          },
+          "linkSigns" : {
+            "borrowedName" : 1,
+            "rawNumbers" : 1,
+            "shortened" : 1
+          },
+          "messages" : 323,
+          "withLink" : 52
+        },
+        "spam" : {
+          "anyCue" : 164,
+          "atLeastStrong" : 1,
+          "atLeastWorthChecking" : 164,
+          "byConcern" : {
+            "noSignsFound" : 76,
+            "strongSigns" : 1,
+            "worthChecking" : 163
+          },
+          "cueKinds" : {
+            "callback" : 120,
+            "impersonation" : 3,
+            "link" : 56,
+            "payment" : 1,
+            "prize" : 12,
+            "urgency" : 4
+          },
+          "linkSigns" : {
+            "manyParts" : 1
+          },
+          "messages" : 240,
+          "withLink" : 52
+        }
+      },
+      "license" : "CC BY 4.0",
+      "source" : "Mishra and Soni, odd rows excluding exact matches to even rows"
+    }
+  },
   "thresholds" : {
     "manyStrongSigns" : 6,
     "noSignsFound" : 0,

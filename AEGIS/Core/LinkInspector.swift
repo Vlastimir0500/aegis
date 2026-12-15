@@ -11,30 +11,29 @@ public enum LinkSign: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .hiddenDestination: "The real address is hidden after an @"
-        case .borrowedName: "A well-known name is borrowed"
-        case .lookalikeName: "The name is almost, but not quite, a well-known one"
-        case .disguisedLetters: "It uses letters from another alphabet"
-        case .rawNumbers: "It is only numbers, not a name"
-        case .shortened: "A shortened address hides where it goes"
+        case .hiddenDestination: "There’s an @ sign in the address"
+        case .borrowedName: "The address includes a familiar name"
+        case .lookalikeName: "The spelling looks close to a familiar name"
+        case .disguisedLetters: "Some letters may be hard to compare"
+        case .rawNumbers: "The address uses numbers"
+        case .shortened: "This looks like a short link"
         case .manyParts: "The address has many parts"
         }
     }
 
     public var explanation: String {
         switch self {
-        case .hiddenDestination: "Everything before the @ sign is decoration. The page that opens belongs to the part after it."
-        case .borrowedName: "Anyone can put a company’s name at the start of an address. What decides where it goes is the part just before the ending."
+        case .hiddenDestination: "A name before the @ sign can be misleading. Use an app or number you already know to check."
+        case .borrowedName: "Seeing a familiar name in an address does not show who runs the site. Check with the organization directly."
         case .lookalikeName: "A swapped letter or number, like 1 for l or 0 for o, is easy to miss when you are in a hurry."
-        case .disguisedLetters: "Some letters from other alphabets look identical to English ones, so two different addresses can look the same."
-        case .rawNumbers: "Organizations you know use their name in their addresses. A string of numbers tells you nothing about who runs it."
-        case .shortened: "Short links are common in everyday messages too, but you cannot see the destination until you open it."
+        case .disguisedLetters: "Many languages use these letters. Similar-looking letters can also make it hard to tell two addresses apart."
+        case .rawNumbers: "Numbers alone do not show who runs a site. Look for the organization’s own app instead."
+        case .shortened: "Short links are common. The text alone does not show the final page. Check another way."
         case .manyParts: "Long chains of words and dots can push the part that matters out of sight."
         }
     }
 
-    /// How much this sign alone should raise concern. Stronger signs are ones
-    /// an organization would almost never produce in its own messages.
+    /// Design weights for prompting a check. No weight verifies a destination.
     public var weight: Int {
         switch self {
         case .hiddenDestination, .borrowedName, .lookalikeName, .disguisedLetters, .rawNumbers: 3
@@ -49,15 +48,14 @@ public struct LinkFinding: Equatable, Sendable {
     public var detail: String
 }
 
-/// One address found in a message, split so that the interface can show which
-/// part decides where it really goes.
+/// One address found in the text, split for visual comparison.
 public struct LinkAnalysis: Equatable, Identifiable, Sendable {
     /// The address as it appears in the message.
     public var original: String
     /// Everything left of the deciding part, for example "paypal.com." in
     /// "paypal.com.account-help.top". Often empty.
     public var prefix: String
-    /// The part that decides who runs the site, for example "account-help.top".
+    /// An estimated domain from the visible text, for example "account-help.top".
     public var destination: String
     public var findings: [LinkFinding]
     public var id: String { original }
@@ -150,11 +148,14 @@ public struct LinkInspector: Sendable {
             options: .caseInsensitive)
     }
 
-    /// Longest text examined, matching the cue finder.
+    /// Maximum number of distinct addresses examined per message.
     public static let maximumLinks = 8
 
     public func links(in raw: String) -> [LinkAnalysis] {
-        let text = CueDetector.normalized(raw)
+        links(inNormalizedText: CueDetector.normalized(raw))
+    }
+
+    func links(inNormalizedText text: String) -> [LinkAnalysis] {
         let range = NSRange(text.startIndex..., in: text)
         var seen = Set<String>()
         var out: [LinkAnalysis] = []
@@ -188,7 +189,7 @@ public struct LinkInspector: Sendable {
             // An email address is not a link unless it carries a scheme or path.
             guard hasScheme || hasPath else { return nil }
             hostPart = authority[authority.index(after: at)...]
-            findings.append(.init(sign: .hiddenDestination, detail: "It actually goes to \(hostPart.lowercased())."))
+            findings.append(.init(sign: .hiddenDestination, detail: "The text after the @ sign reads \(hostPart.lowercased())."))
         }
         if let colon = hostPart.lastIndex(of: ":"), hostPart[hostPart.index(after: colon)...].allSatisfy(\.isNumber) {
             hostPart = hostPart[..<colon]
@@ -212,21 +213,21 @@ public struct LinkInspector: Sendable {
         let original = word.trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
 
         if isNumbers {
-            findings.append(.init(sign: .rawNumbers, detail: "It points to \(host)."))
+            findings.append(.init(sign: .rawNumbers, detail: "The address includes \(host)."))
         }
         if host.contains("xn--") || host.unicodeScalars.contains(where: { !$0.isASCII }) {
-            findings.append(.init(sign: .disguisedLetters, detail: "Its letters are not all from the English alphabet."))
+            findings.append(.init(sign: .disguisedLetters, detail: "The name includes international characters or their encoded form."))
         }
         if Self.shorteners.contains(host) {
-            findings.append(.init(sign: .shortened, detail: "\(host) forwards to another address."))
+            findings.append(.init(sign: .shortened, detail: "\(host) is commonly used to shorten addresses."))
         }
         if labels.count >= 5 {
             findings.append(.init(sign: .manyParts, detail: "It has \(labels.count) parts separated by dots."))
         }
         if !isNumbers, let name = borrowed(host: host, labels: labels) {
-            findings.append(.init(sign: .borrowedName, detail: "It mentions \(name), but goes to \(destination), which is not \(name)’s own address."))
+            findings.append(.init(sign: .borrowedName, detail: "The text mentions \(name). AEGIS does not recognize \(destination) as one of its addresses."))
         } else if !isNumbers, let name = lookalike(destination) {
-            findings.append(.init(sign: .lookalikeName, detail: "\(destination) looks like \(name), but it is a different address."))
+            findings.append(.init(sign: .lookalikeName, detail: "Compare the spelling of \(destination) with \(name)."))
         }
         return LinkAnalysis(original: original, prefix: prefix, destination: destination, findings: findings)
     }

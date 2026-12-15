@@ -30,6 +30,7 @@ struct RehearsalView: View {
                 if sideBySide {
                     HStack(alignment: .top, spacing: 32) {
                         ScrollView { VStack(spacing: 16) { guide; leaveButton } }
+                            .accessibilityLabel("Practice guidance")
                             .solidEdges()
                             .frame(maxWidth: 400)
                             .id(model.session.stepIndex)
@@ -96,6 +97,7 @@ struct RehearsalView: View {
                 }
                 .padding(4)
             }
+                .accessibilityLabel("Practice phone")
                 .scrollBounceBehavior(.basedOnSize)
                 .solidEdges()
                 .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
@@ -124,10 +126,10 @@ struct RehearsalView: View {
 
     private var count: some View {
         let number = model.session.stepIndex + 1, total = model.session.rehearsal.steps.count
-        return Text("\(number) of \(total)")
+        return Text(verbatim: "Step \(number) of \(total)")
             .font(.subheadline.monospacedDigit())
-            .foregroundStyle(Color.quietInk)
-            .accessibilityLabel("Step \(number) of \(total)")
+            .foregroundStyle(Color.ink)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Kept compact so that every choice on the practice phone is visible

@@ -2,7 +2,7 @@ import Foundation
 
 /// How much a message deserves checking before acting on it.
 ///
-/// This is a count of warning signs, not a verdict. The lowest level means no
+/// The level summarizes weighted clues. The lowest level means no
 /// familiar signs were found, which the interface must never present as a
 /// clean bill of health. Nothing here can tell who really sent a message.
 public enum Concern: Int, Comparable, CaseIterable, Codable, Sendable {
@@ -22,24 +22,25 @@ public enum Concern: Int, Comparable, CaseIterable, Codable, Sendable {
     public var advice: String {
         switch self {
         case .noSignsFound:
-            "That does not prove who sent it. If it asks you to do anything, check for yourself first."
+            "That does not prove who sent it. AEGIS can miss things. Before acting, check with a person or organization using a number you already trust."
         case .worthChecking:
             "Before you act, contact the organization or person directly, with a number or app you already know."
         case .strongSigns:
             "Don’t reply, tap links, pay or share codes. Check another way first."
         case .manyStrongSigns:
-            "Several strong signs appear together. Don’t reply, tap links, pay or share codes. If you already did, AEGIS can help you with what to do next."
+            "Several signs appear together. Don’t reply, tap links, pay or share codes. If you already did, see what to do next."
         }
     }
 
-    /// Filled segments on a four-segment meter.
+    /// Filled segments on a three-segment meter.
     public var segments: Int { rawValue }
 }
 
 /// Everything AEGIS can say about one message, from the text alone.
 public struct MessageAssessment: Equatable, Sendable {
-    /// The text as examined, with disguises removed. Quotes refer to it.
+    /// The normalized text actually examined. Quotes refer to this text.
     public var text: String
+    public var wasTruncated: Bool
     public var cues: [Cue]
     public var links: [LinkAnalysis]
     public var score: Int
@@ -48,10 +49,28 @@ public struct MessageAssessment: Equatable, Sendable {
     /// Link findings worth showing, strongest first, one per address.
     public var linkFindings: [(link: LinkAnalysis, finding: LinkFinding)] {
         links.compactMap { link in link.findings.max { $0.sign.weight < $1.sign.weight }.map { (link, $0) } }
+            .sorted { $0.1.sign.weight > $1.1.sign.weight }
     }
 
-    public static func == (a: Self, b: Self) -> Bool {
-        a.text == b.text && a.cues == b.cues && a.links == b.links && a.score == b.score && a.concern == b.concern
+    /// The same scope limitation belongs in visible and spoken results.
+    public var coverageNote: String? {
+        var notes: [String] = []
+        if wasTruncated { notes.append("Only the first part of the message was checked. Check the remaining text separately.") }
+        if links.count == LinkInspector.maximumLinks {
+            notes.append("AEGIS checked up to \(LinkInspector.maximumLinks) different web addresses. Check any others separately.")
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+
+    /// Share the reasons without speaking pasted account details or addresses.
+    public var spokenSummary: String {
+        var sentences = [coverageNote, concern.title + ".", concern.advice].compactMap { $0 }
+        var mentioned = Set<LinkSign>()
+        sentences += cues.map { $0.kind.title + "." }
+        for item in linkFindings where mentioned.insert(item.finding.sign).inserted {
+            sentences.append(item.finding.sign.title + ".")
+        }
+        return sentences.joined(separator: " ")
     }
 }
 
@@ -73,8 +92,8 @@ public struct MessageChecker: Sendable {
         }
     }
 
-    /// Score thresholds for each level. One weak sign is common in ordinary
-    /// messages; strong signs are ones a known organization would not send.
+    /// Design thresholds for how strongly to suggest checking. Ordinary
+    /// messages can include any of these signs, even several together.
     public static func concern(for score: Int) -> Concern {
         switch score {
         case ..<1: .noSignsFound
@@ -85,11 +104,12 @@ public struct MessageChecker: Sendable {
     }
 
     public func assess(_ raw: String) -> MessageAssessment {
-        let text = CueDetector.normalized(raw)
-        let found = cues.cues(in: raw)
-        let links = inspector.links(in: raw)
+        let input = CueDetector.prepared(raw)
+        let found = cues.cues(inNormalizedText: input.text)
+        let links = inspector.links(inNormalizedText: input.text)
         let linkScore = links.map(\.weight).max() ?? 0
         let score = found.reduce(0) { $0 + Self.weight($1.kind) } + linkScore
-        return MessageAssessment(text: text, cues: found, links: links, score: score, concern: Self.concern(for: score))
+        return MessageAssessment(text: input.text, wasTruncated: input.wasTruncated, cues: found,
+                                 links: links, score: score, concern: Self.concern(for: score))
     }
 }

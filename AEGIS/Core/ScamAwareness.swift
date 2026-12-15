@@ -22,31 +22,31 @@ public enum CueKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .urgency: "It is hurrying you"
-        case .payment: "It asks for money"
-        case .credentials: "It asks for a code or password"
-        case .impersonation: "It says who it is, but cannot prove it"
-        case .link: "It wants you to use its link"
-        case .secrecy: "It asks you to keep quiet"
-        case .remoteAccess: "It wants to see or control your device"
-        case .threat: "It threatens you with trouble"
-        case .callback: "It gives you its own number to call"
-        case .prize: "It offers something for nothing"
+        case .urgency: "There may be pressure to hurry"
+        case .payment: "The message mentions money or payment"
+        case .credentials: "It mentions a code, sign-in or personal details"
+        case .impersonation: "Check who is contacting you"
+        case .link: "The message includes a web address"
+        case .secrecy: "It mentions keeping something private"
+        case .remoteAccess: "It mentions an app or sharing your screen"
+        case .threat: "The wording may feel threatening"
+        case .callback: "There may be a number to contact"
+        case .prize: "It may be offering a reward or refund"
         }
     }
 
     public var explanation: String {
         switch self {
-        case .urgency: "A deadline leaves less time to think. A genuine organization can wait while you check."
+        case .urgency: "A deadline can make it harder to think. Pause and check with the person or organization directly."
         case .payment: "Requests for a fee, a gift card, or a transfer are worth confirming in a way you already trust."
-        case .credentials: "Codes and passwords are like keys. An organization you contact yourself will not need you to send them in a message."
-        case .impersonation: "Anyone can type any name in a message. Contacting the organization yourself settles it."
-        case .link: "A link shows where the sender wants you to go. Opening the app or typing the address yourself takes you where you want to go."
+        case .credentials: "Keep passwords and verification codes private. Open the account’s own app yourself to check for a request."
+        case .impersonation: "A familiar name or greeting does not establish who sent this. Try a number you already trust."
+        case .link: "A web address alone cannot tell you who sent a message. Open the organization’s own app yourself."
         case .secrecy: "Someone who has your interests at heart will not mind you asking a person you trust."
-        case .remoteAccess: "Screen sharing and remote access apps let another person see and use your device. Only allow them for help you arranged yourself."
-        case .threat: "Talk of arrest, court or penalties is meant to rush you. Official bodies write to you and give you time to check."
-        case .callback: "A number in a message reaches whoever wrote it. Use a number from your card, a bill or the organization’s own app."
-        case .prize: "Prizes, refunds and grants you never applied for are a common way to start a conversation that ends with a fee."
+        case .remoteAccess: "Some apps let another person see or control your device. If you didn’t arrange support yourself, pause before installing anything."
+        case .threat: "Talk of arrest, court or penalties can feel urgent. Check directly using a number you find independently."
+        case .callback: "A number in a message may lead to someone unexpected. Use a number from your contacts, a card or a bill."
+        case .prize: "Before paying a fee or sharing details for an unexpected offer, check with the organization directly."
         }
     }
 }
@@ -77,8 +77,8 @@ public struct CueDetector: Sendable {
         .init(kind: .urgency, pattern: #"\b(will be|is being|has been|have been|has just been|will) (temporarily |permanently |now )?(returned to sender|suspended|locked|closed|cancell?ed|terminated|block(ed)?|disconnected|deactivated)\b"#),
         .init(kind: .urgency, pattern: #"\b(expires?|ends?) (today|tonight|soon|in \d+)\b"#),
 
-        .init(kind: .payment, pattern: #"\bgift ?cards?\b|\bwire (transfer|the money|\$)|\bbitcoin\b|\bcrypto(currency)?\b"#),
-        .init(kind: .payment, pattern: #"\b(pay|send|transfer|owe)\b[^.!?\n]{0,30}[$£€]\s?\d"#),
+        .init(kind: .payment, pattern: #"\bgift ?cards?\b|\bwire (transfer|the money|\$\s?(?:\d+(?:[,.]\d+)*)?)|\bbitcoin\b|\bcrypto(currency)?\b"#),
+        .init(kind: .payment, pattern: #"\b(pay|send|transfer|owe)\b[^.!?\n]{0,30}[$£€]\s?\d+(?:[,.]\d+)*"#),
         .init(kind: .payment, pattern: #"[$£€]\s?\d[\d,.]*\s*(fee|fine|charge|toll|customs|redelivery|deposit)\b"#),
         .init(kind: .payment, pattern: #"\b(release|delivery|redelivery|customs|processing|handling|shipping|admin|small) fee\b"#),
         .init(kind: .prize, pattern: #"\b(you('ve| have)? won|prize|claim your|refund (is )?(waiting|due|pending))\b"#),
@@ -118,9 +118,15 @@ public struct CueDetector: Sendable {
 
     /// Longest text examined, so that pasted documents stay instant.
     public static let maximumLength = 5_000
+    // A single displayed character can contain many Unicode scalars. Bound
+    // both the input to normalization and its expanded output.
+    static let maximumScalars = 4 * maximumLength
 
     public func cues(in raw: String) -> [Cue] {
-        let text = Self.normalized(raw)
+        cues(inNormalizedText: Self.normalized(raw))
+    }
+
+    func cues(inNormalizedText text: String) -> [Cue] {
         let range = NSRange(text.startIndex..., in: text)
         var found: [CueKind: String] = [:]
         for (kind, regex) in compiled where found[kind] == nil {
@@ -136,18 +142,29 @@ public struct CueDetector: Sendable {
 
     /// Folds curly quotes, full-width letters, invisible characters, and line
     /// breaks from text recognition, which otherwise hide wording from the rules.
-    static func normalized(_ raw: String) -> String {
-        let folded = String(raw.prefix(maximumLength)).precomposedStringWithCompatibilityMapping
+    static func normalized(_ raw: String) -> String { prepared(raw).text }
+
+    static func prepared(_ raw: String) -> (text: String, wasTruncated: Bool) {
+        let scalars = raw.unicodeScalars.prefix(maximumScalars)
+        let bounded = String(scalars)
+        let prefix = bounded.prefix(maximumLength)
+        let folded = String(prefix).precomposedStringWithCompatibilityMapping
+        let examined = folded.unicodeScalars.prefix(maximumScalars)
+        let truncated = scalars.endIndex != raw.endIndex || prefix.endIndex != bounded.endIndex
+            || examined.endIndex != folded.endIndex
         var out = ""
-        for u in folded.unicodeScalars {
+        for u in examined {
             switch u {
             case "\u{2019}", "\u{2018}", "\u{02BC}": out.unicodeScalars.append("'")
             case "\u{200B}"..."\u{200F}", "\u{2060}", "\u{FEFF}", "\u{00AD}": continue
+            // Keep the actual letters in either writing direction. Formatting
+            // controls from a pasted string should not reorder surrounding UI.
+            case "\u{061C}", "\u{202A}"..."\u{202E}", "\u{2066}"..."\u{2069}": continue
             case "\n", "\r", "\t", "\u{00A0}", "\u{2028}": out.append(" ")
             default: out.unicodeScalars.append(u)
             }
         }
-        return out
+        return (out, truncated)
     }
 
     /// The rehearsal that best matches what was found, so that a confusing

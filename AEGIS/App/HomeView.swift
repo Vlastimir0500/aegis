@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var path: [Destination] = []
     @State private var didErase = false
     @State private var appeared = false
@@ -55,7 +56,7 @@ struct HomeView: View {
                             }
                         }
                         Text("Check a message").font(.title.bold())
-                        Text("Paste it or choose a screenshot. AEGIS shows the warning signs and where any link really goes, on this device.")
+                        Text("Paste it, choose a screenshot or try an example. Look for warning signs without opening a link.")
                             .font(.body)
                     }
                     .multilineTextAlignment(.leading)
@@ -66,14 +67,18 @@ struct HomeView: View {
                     .contentShape(.rect(cornerRadius: 26))
                 }
                 .buttonStyle(PressableStyle())
+                .accessibilityLabel("Check a message")
+                .accessibilityHint("Paste text, choose a screenshot or try an example")
                 .accessibilityIdentifier("checkMessage")
 
-                let tiles = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                let tiles = typeSize >= .xLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                 tiles {
                     tile("Something went wrong", "lifepreserver", tint: .alert, soft: .alertSoft) { path.append(.recovery) }
                         .accessibilityIdentifier("recovery")
-                    if let person = app.preferences.trusted, let url = Reach.call(person) {
-                        Link(destination: url) { tileLabel("Call \(person.name)", "phone.fill", tint: .aegis, soft: .accentSoft) }
+                    if let person = app.preferences.trusted {
+                        TrustedAction(person: person, channel: .call) {
+                            tileLabel("Call \(person.name)", "phone.fill", tint: .aegis, soft: .accentSoft)
+                        }
                             .buttonStyle(PressableStyle())
                             .accessibilityIdentifier("homeCallTrusted")
                     } else {
@@ -84,7 +89,7 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     row("Let your iPhone help too", "lock.shield", .protection, id: "protectionSetup")
                     if app.preferences.trusted != nil {
-                        Divider().padding(.leading, 64)
+                        Divider().padding(.leading, 64).accessibilityHidden(true)
                         row("People to ask", "person.2", .trusted, id: "trusted")
                     }
                 }
@@ -116,11 +121,13 @@ struct HomeView: View {
                     .contentShape(.rect(cornerRadius: 22))
                 }
                 .buttonStyle(PressableStyle())
+                .accessibilityLabel("Asha’s message")
+                .accessibilityHint("Practice checking a delivery fee in a three-minute story")
                 .accessibilityIdentifier("story")
 
                 VStack(spacing: 0) {
                     ForEach(ScenarioID.allCases, id: \.self) { s in
-                        if s != ScenarioID.allCases.first { Divider().padding(.leading, 64) }
+                        if s != ScenarioID.allCases.first { Divider().padding(.leading, 64).accessibilityHidden(true) }
                         row(s.title, s.symbol, .rehearsal(s), id: s.rawValue,
                             note: !app.learner.records.isEmpty && s == app.learner.suggestion ? "A good one for today" : nil)
                     }
@@ -129,17 +136,22 @@ struct HomeView: View {
 
                 VStack(spacing: 0) {
                     row("Practice reading messages", "envelope.open", .drill, id: "drill")
-                    Divider().padding(.leading, 64)
+                    Divider().padding(.leading, 64).accessibilityHidden(true)
                     row("My independence", "circle.dotted.circle", .progress, id: "progress")
                 }
                 .background(Color.card, in: .rect(cornerRadius: 22))
             }
+            #if os(macOS)
+            .accessibilityLabel("AEGIS home")
+            #endif
             .navigationTitle("AEGIS")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 Button("Settings", systemImage: "gearshape") { path.append(.settings) }
+                    .accessibilityLabel("Settings")
+                    .accessibilityHint("Change guidance, button size or saved data")
                     .accessibilityIdentifier("settings")
             }
             .navigationDestination(for: Destination.self) { d in
@@ -158,6 +170,9 @@ struct HomeView: View {
                 }
             }
         }
+        #if os(macOS)
+        .accessibilityLabel("AEGIS navigation")
+        #endif
         .tint(.aegis)
         .environment(\.targetHeight, app.preferences.targetSize.rawValue)
         .onChange(of: app.erasureID) {
@@ -166,7 +181,7 @@ struct HomeView: View {
             didErase = true
         }
         .onChange(of: path) { if !path.isEmpty { didErase = false } }
-        .onAppear { appeared = true }
+        .onAppear { appeared = !reduceMotion }
         .onChange(of: app.requestedScenario, initial: true) { _, s in
             guard let s else { return }
             path = [.rehearsal(s)]
@@ -188,6 +203,7 @@ struct HomeView: View {
     private func tile(_ title: String, _ symbol: String, tint: Color, soft: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) { tileLabel(title, symbol, tint: tint, soft: soft) }
             .buttonStyle(PressableStyle())
+            .accessibilityLabel(Text(verbatim: title))
     }
 
     private func row(_ title: String, _ symbol: String, _ d: Destination, id: String, note: String? = nil) -> some View {
@@ -216,6 +232,7 @@ struct HomeView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: [title, note].compactMap { $0 }.joined(separator: ". ")))
         .accessibilityIdentifier(id)
     }
 }

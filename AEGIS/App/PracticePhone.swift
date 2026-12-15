@@ -111,7 +111,7 @@ struct PracticePhone: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.label).font(.title3.weight(.medium))
-                            if let detail = c.detail { Text(detail).font(.body).foregroundStyle(Color.quietInk) }
+                            if let detail = c.detail { Text(detail).font(.body).foregroundStyle(Color.ink) }
                         }
                         Spacer(minLength: 0)
                     }
@@ -165,7 +165,7 @@ struct PracticePhone: View {
             VStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.fill").font(.system(size: 88)).foregroundStyle(tint).accessibilityHidden(true)
                 Text(step.heading).font(.title2.bold())
-                Text("Video call").font(.body).foregroundStyle(Color.quietInk)
+                Text("Video call").font(.body).foregroundStyle(Color.ink)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
@@ -282,11 +282,11 @@ struct FactsTable: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(facts.enumerated()), id: \.offset) { i, fact in
-                if i > 0 { Divider() }
+                if i > 0 { Divider().accessibilityHidden(true) }
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
-                    Text(fact.label).font(.body).foregroundStyle(Color.quietInk)
+                    Text(fact.label).font(.body).foregroundStyle(Color.ink)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
                     Text(fact.value).font(.title3.weight(.semibold))
                         .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)

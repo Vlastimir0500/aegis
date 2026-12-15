@@ -71,7 +71,10 @@ final class AEGISUITests: XCTestCase {
 
     private func text(_ id: String) -> String {
         let e = app.descendants(matching: .any)[id].firstMatch
-        XCTAssertTrue(e.waitForExistence(timeout: 10), "missing \(id)")
+        guard e.waitForExistence(timeout: 10) else {
+            XCTFail("missing \(id)")
+            return ""
+        }
         let label = e.label
         let value = e.value as? String ?? ""
         print("AX [\(id)] label=\(String(reflecting: label)) value=\(String(reflecting: value))")
@@ -210,6 +213,8 @@ final class AEGISUITests: XCTestCase {
         tap("look")
         XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
         XCTAssertTrue(text("linkDestination").contains("usps-redelivery.com"), text("linkDestination"))
+        XCTAssertFalse(app.links["linkDestination"].exists)
+        XCTAssertFalse(app.links["markedMessage"].exists)
         photo("33-check-link")
         tap("cue-urgency")
         #if os(iOS)
@@ -233,21 +238,51 @@ final class AEGISUITests: XCTestCase {
         tap("protectionSetup")
         tap("setting-unknownSenders")
         photo("37-iphone-protection")
+        goBack(); tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
+        XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
+        tap("textTrusted")
+        XCTAssertTrue(text("trustedRecipient").contains("5550100"))
+        XCTAssertTrue(text("textPrivacy").contains("No message or screenshot"))
+        tap("cancelTrusted")
+        XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
+        tap("clearMessage")
+        XCTAssertFalse(app.descendants(matching: .any)["concernTitle"].firstMatch.exists)
+    }
+
+    private func auditPosition(_ screen: String, location: String) throws {
+        var found = 0
+        try app.performAccessibilityAudit { issue in
+            let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
+            let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
+                .replacingOccurrences(of: "\n", with: " ")
+            print("AUDIT [\(screen) \(location)] \(detail)")
+            found += 1
+            return false
+        }
+        if found > 0 { photo("audit-\(screen)-\(location)") }
+        else if location == "opened" { print("AEGIS_AUDIT_OK [\(screen)]") }
     }
 
     #if os(macOS)
     func testAuditMac() throws {
+        continueAfterFailure = true
         launch()
         XCTAssertTrue(app.buttons["story"].waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit()
+        try auditPosition("mac-home", location: "opened")
+        tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
+        XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
+        try auditPosition("mac-check", location: "opened")
+        tap("openRecovery"); tap("mishap-paidByCard")
+        try auditPosition("mac-first-aid", location: "opened")
+        goBack(); goBack(); goBack()
         tap("settings")
         XCTAssertTrue(app.buttons["Slower"].waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit()
+        try auditPosition("mac-settings", location: "opened")
         goBack(); tap("sendMoney"); tap("begin"); waitForHelp()
-        try app.performAccessibilityAudit()
+        try auditPosition("mac-guidance", location: "opened")
         photo("30-mac-guidance")
         tap("pay"); waitForHelp()
-        try app.performAccessibilityAudit()
+        try auditPosition("mac-list", location: "opened")
     }
     #endif
 
@@ -271,54 +306,72 @@ final class AEGISUITests: XCTestCase {
                 try auditPosition(screen, location: "\(index)-\(stops)")
             }
             XCTAssertLessThan(stops, limit, "never reached the end of \(screen)")
-            for _ in 0..<stops { if try scroll(area, down: false) == false { break } }
             print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
         }
-    }
-
-    private func auditPosition(_ screen: String, location: String) throws {
-        var found = 0
-        try app.performAccessibilityAudit { issue in
-            let element = issue.element.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
-            let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
-                .replacingOccurrences(of: "\n", with: " ")
-            print("AUDIT [\(screen) \(location)] \(detail)")
-            found += 1
-            return false
-        }
-        if found > 0 { photo("audit-\(screen)-\(location)") }
-    }
-
-    private func place(_ label: String, _ f: CGRect) -> String {
-        "\(label)|\(Int(f.minX.rounded()))|\(Int(f.minY.rounded()))"
     }
 
     private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
         e.children.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func visiblePart(of area: XCUIElement) -> CGRect {
-        let bar = app.navigationBars.firstMatch
-        let top = max(area.frame.minY, bar.exists ? bar.frame.maxY : 0)
-        let bottom = min(area.frame.maxY, app.frame.maxY)
-        return CGRect(x: area.frame.minX, y: top, width: area.frame.width, height: max(0, bottom - top))
+    private struct Landmark {
+        let key: String
+        let y: CGFloat
     }
 
-    /// Drags by half the visible height without a fling. Returns whether anything moved.
+    /// Compare the resting positions of content, independent of AX tree order,
+    /// transient scroll indicators, focus rings and animated decorations.
+    private func landmarks(in area: XCUIElement, viewport: CGRect) throws -> [Landmark] {
+        let visible = try descendants(of: area.snapshot()).filter {
+            !$0.frame.isEmpty && $0.frame.intersects(viewport)
+        }
+        let content = visible.filter {
+            switch $0.elementType {
+            case .button, .staticText, .textField, .textView, .link, .switch, .secureTextField: true
+            default: false
+            }
+        }
+        let anchors = content.isEmpty ? visible.filter {
+            $0.elementType != .scrollBar && !$0.label.isEmpty &&
+                !$0.label.localizedCaseInsensitiveContains("scroll bar")
+        } : content
+        return anchors.map {
+            Landmark(key: "\($0.elementType.rawValue)|\($0.identifier.isEmpty ? $0.label : $0.identifier)", y: $0.frame.minY)
+        }.sorted { $0.key == $1.key ? $0.y < $1.y : $0.key < $1.key }
+    }
+
+    /// Drag by half the viewport and pause before releasing, so adjacent
+    /// audited positions overlap even on long pages at accessibility sizes.
     private func scroll(_ area: XCUIElement, down: Bool) throws -> Bool {
-        let view = visiblePart(of: area)
-        guard view.height > 80 else {
+        let frame = area.frame
+        let bar = app.navigationBars.firstMatch
+        var view = frame.intersection(app.frame)
+        if bar.exists {
+            let top = max(view.minY, bar.frame.maxY)
+            view = CGRect(x: view.minX, y: top, width: view.width, height: max(0, view.maxY - top))
+        }
+        guard view.height > 80, view.width > 0 else {
             XCTFail("Cannot inspect scroll area with visible bounds \(view)")
             return false
         }
-        func layout() throws -> [String] { try descendants(of: area.snapshot()).filter { !$0.label.isEmpty && !$0.label.contains("scroll bar") }.map { place($0.label, $0.frame) } }
-        let before = try layout()
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let low = origin.withOffset(CGVector(dx: view.midX - app.frame.minX, dy: view.minY + view.height * 0.8 - app.frame.minY))
-        let high = origin.withOffset(CGVector(dx: view.midX - app.frame.minX, dy: view.minY + view.height * 0.3 - app.frame.minY))
-        (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let before = try landmarks(in: area, viewport: view)
+        func point(_ fraction: CGFloat) -> XCUICoordinate {
+            let x = (view.midX - frame.minX) / frame.width
+            let y = (view.minY + view.height * fraction - frame.minY) / frame.height
+            return area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        let low = point(0.8), high = point(0.3)
+        (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low,
+                                  withVelocity: .default, thenHoldForDuration: 0.3)
         Thread.sleep(forTimeInterval: 0.8)
-        return try layout() != before
+        let after = try landmarks(in: area, viewport: view)
+        guard !before.isEmpty, !after.isEmpty else {
+            XCTFail("Cannot observe accessible scroll content in \(view)")
+            return false
+        }
+        return before.count != after.count || zip(before, after).contains { pair in
+            pair.0.key != pair.1.key || abs(pair.0.y - pair.1.y) > 2
+        }
     }
 
     func testAuditRehearsal() throws {
@@ -368,7 +421,7 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(text("assistanceStatus"), "Follow the pointer")
         try audit("story-help-repeated")
         tap("leave"); tap("finishStory")
-        tap("videoCall"); tap("begin"); tap("leave")
+        tap("videoCall"); tap("begin"); waitForHelp(); tap("leave")
         XCTAssertTrue(text("headline").contains("Stopping"))
         try audit("stopped")
         photo("31-stopped")
@@ -377,7 +430,8 @@ final class AEGISUITests: XCTestCase {
     func testAuditProtection() throws {
         continueAfterFailure = true
         launch()
-        tap("checkMessage"); tap("messageText")
+        tap("checkMessage"); tap("showExamples"); try audit("example-options")
+        tap("showExamples"); tap("messageText")
         app.typeText("Hi, this is the fraud team at your bank. Reply with the 6-digit code at paypa1.com/verify now and don't tell anyone.")
         tap("look")
         XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
@@ -389,6 +443,8 @@ final class AEGISUITests: XCTestCase {
         tap("trustedName"); app.typeText("Maria")
         tap("trustedPhone"); app.typeText("5550100")
         tap("saveTrusted"); try audit("trusted-saved")
+        tap("reviewText0"); try audit("trusted-text-review")
+        tap("cancelTrusted")
         goBack(); try audit("home-with-trusted")
         tap("protectionSetup"); try audit("protection")
     }
@@ -443,6 +499,12 @@ final class AEGISUITests: XCTestCase {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         XCTAssertTrue(app.staticTexts["largestHome"].waitForExistence(timeout: 10), "SwiftUI did not receive AX5")
         photo("20-largest-home")
+        try audit("largest-home")
+        tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
+        XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
+        try audit("largest-protection")
+        photo("38-largest-protection")
+        goBack()
         tap("sendMoney"); tap("begin"); waitForHelp(); photo("21-largest-phone")
         tap("pay"); waitForHelp(); photo("22-largest-list"); tap("patel"); waitForHelp(); photo("23-largest-keypad")
         try audit("largest-keypad")
@@ -456,6 +518,10 @@ final class AEGISUITests: XCTestCase {
         launch()
         XCTAssertTrue(app.staticTexts["darkHome"].waitForExistence(timeout: 10))
         photo("24-dark-home")
+        tap("checkMessage"); tap("showExamples"); tap("example-m02"); tap("look")
+        try audit("dark-protection")
+        photo("39-dark-protection")
+        goBack()
         tap("deliveryMessage"); tap("begin"); waitForHelp(); photo("25-dark-message")
         try audit("dark-message")
     }
@@ -464,6 +530,9 @@ final class AEGISUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         launch()
+        tap("recovery"); tap("mishap-sharedCode")
+        try audit("landscape-first-aid")
+        goBack(); goBack()
         tap("payBill"); tap("begin"); waitForHelp(); photo("26-landscape")
         XCTAssertGreaterThan(app.frame.width, app.frame.height, "expected landscape")
         try audit("landscape-bill")
