@@ -22,15 +22,15 @@ def git(*args):
 
 def source_tests():
     n = sum(len(re.findall(r"(?m)^\s*@Test\b", f.read_text(encoding="utf8"))) for f in (ROOT / "Tests").rglob("*.swift"))
-    check(n >= 102, "Missing engine tests")
+    check(n >= 119, "Missing engine tests")
     return n
 
 
 def swift_count(log):
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     counts = re.findall(r"Test run with (\d+) tests? (?:in \d+ suites? )?passed", log)
-    check(counts and int(counts[-1]) == source_tests(), "Incomplete Swift Testing run")
-    check(not re.search(r"(?i)\btest .*?\bskipped\b|[1-9]\d* tests? skipped", log), "Skipped engine test")
+    check(len(counts) == 1 and int(counts[0]) == source_tests(), "Incomplete Swift Testing run")
+    check(not re.search(r"(?im)\btest .*?\b(?:skipped|failed)\b|[1-9]\d* tests? skipped", log), "Skipped engine test")
     return int(counts[-1])
 
 
@@ -89,7 +89,7 @@ def validate(folder, commit, kind):
               "Missing iOS build confirmation")
         for device in DEVICES:
             ui_passed(read(device + ".log"), device)
-            for shot in ("01-home", "06-finale", "14-summary"):
+            for shot in ("01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words", "35-recovery-steps"):
                 pics = list((folder / device).glob(shot + "*.jpg"))
                 check(pics and all(p.read_bytes()[:3] == b"\xff\xd8\xff" for p in pics), f"Missing {device} {shot}")
     return record

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from ci import backoff, classify, failed_cases, matches, title_pending
-from evidence import NATIVE, names, swift_count, ui_passed, validate, manifest
+from evidence import NATIVE, names, source_tests, swift_count, ui_passed, validate, manifest
 from native import devices
 
 
@@ -87,8 +87,12 @@ class VerificationTests(unittest.TestCase):
             devices(payload, (27,2), ["ipad"])
 
     def test_cannot_count_partial_engine(self):
-        self.assertEqual(swift_count("Test run with 102 tests in 13 suites passed"), 102)
-        for log in ("Executed 0 tests, with 0 failures", "Test run with 101 tests passed",
-                    "Test run with 102 tests passed\n1 test skipped"):
+        total = source_tests()
+        self.assertGreaterEqual(total, 119)
+        valid = f"Test run with {total} tests in 14 suites passed"
+        self.assertEqual(swift_count(valid), total)
+        for log in ("Executed 0 tests, with 0 failures", f"Test run with {total-1} tests passed",
+                    "Test run with 102 tests passed", valid + "\n1 test skipped",
+                    "Test run with 1 test failed\n" + valid, valid + "\n" + valid):
             with self.assertRaises(ValueError):
                 swift_count(log)
