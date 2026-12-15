@@ -5,6 +5,14 @@ import Testing
 @Suite struct MessageContinuityTests {
     let checker = MessageChecker()
 
+    @Test func repeatedAddressesKeepTheFirstAndDoNotHideAnotherClue() {
+        let repeated = String(repeating: "x.com/ X.COM/ ", count: 300)
+        let result = checker.assess(repeated + "apple.com.account-help.example/verify")
+        #expect(result.links.map(\.original) == ["x.com/", "apple.com.account-help.example/verify"])
+        #expect(result.links.last?.findings.contains { $0.sign == .borrowedName } == true)
+        #expect(!result.wasTruncated)
+    }
+
     @Test func paymentQuoteKeepsTheWholeAmount() throws {
         for (request, amount) in [("Pay the", "$1.99"), ("Send", "£1,240.50"),
                                   ("Transfer", "€12,50"), ("Wire", "$300")] {

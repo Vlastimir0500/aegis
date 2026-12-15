@@ -157,12 +157,18 @@ public struct LinkInspector: Sendable {
 
     func links(inNormalizedText text: String) -> [LinkAnalysis] {
         let range = NSRange(text.startIndex..., in: text)
+        // A long paste may repeat one address hundreds of times. Avoid
+        // repeating tokenization and brand comparisons. Keep the second
+        // set for case and punctuation variants of *accepted* addresses.
+        var candidates = Set<Substring>()
         var seen = Set<String>()
         var out: [LinkAnalysis] = []
         for m in candidate.matches(in: text, range: range) {
             guard out.count < Self.maximumLinks, let r = Range(m.range, in: text) else { break }
-            let word = String(text[r])
-            guard let analysis = analyze(word), seen.insert(analysis.original.lowercased()).inserted else { continue }
+            let word = text[r]
+            guard word.contains("."), candidates.insert(word).inserted,
+                  let analysis = analyze(String(word)),
+                  seen.insert(analysis.original.lowercased()).inserted else { continue }
             out.append(analysis)
         }
         return out
@@ -170,7 +176,7 @@ public struct LinkInspector: Sendable {
 
     /// Reads one candidate. Returns nil when the text is not an address.
     public func analyze(_ word: String) -> LinkAnalysis? {
-        guard word.count <= 2_000, word.contains(".") else { return nil }
+        guard word.prefix(2_001).count <= 2_000, word.contains(".") else { return nil }
         var rest = Substring(word)
         var hasScheme = false
         if let scheme = rest.range(of: "://") {
@@ -250,10 +256,12 @@ public struct LinkInspector: Sendable {
     }
 
     private func borrowed(host: String, labels: [String]) -> String? {
+        let parts = labels.dropLast().map { label in
+            (Self.words(in: label), label.replacingOccurrences(of: "-", with: ""))
+        }
         for org in Self.organizations where !Self.isOwn(host, org) {
-            for label in labels.dropLast() {
-                let joined = label.replacingOccurrences(of: "-", with: "")
-                let found = Self.words(in: label).contains { org.tokens.contains($0) }
+            for (words, joined) in parts {
+                let found = words.contains { org.tokens.contains($0) }
                     || org.tokens.contains { $0.count >= 6 && joined.hasPrefix($0) }
                 if found { return org.name }
             }
@@ -264,9 +272,9 @@ public struct LinkInspector: Sendable {
     private func lookalike(_ destination: String) -> String? {
         let labels = destination.split(separator: ".").map(String.init)
         guard let name = labels.first else { return nil }
+        let components = Self.words(in: name).map { ($0, Self.fold($0)) }
         for org in Self.organizations where !Self.isOwn(destination, org) {
-            for word in Self.words(in: name) {
-                let folded = Self.fold(word)
+            for (word, folded) in components {
                 for token in org.tokens where token.count >= 4 && word != token {
                     if folded == token || (token.count >= 6 && Self.distance(word, token) == 1) { return org.name }
                 }

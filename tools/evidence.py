@@ -22,7 +22,7 @@ def git(*args):
 
 def source_tests():
     n = sum(len(re.findall(r"(?m)^\s*@Test\b", f.read_text(encoding="utf8"))) for f in (ROOT / "Tests").rglob("*.swift"))
-    check(n >= 127, "Missing engine tests")
+    check(n >= 128, "Missing engine tests")
     return n
 
 

@@ -132,7 +132,7 @@ class VerificationTests(unittest.TestCase):
 
     def test_cannot_count_partial_engine(self):
         total = source_tests()
-        self.assertGreaterEqual(total, 127)
+        self.assertGreaterEqual(total, 128)
         valid = f"Test run with {total} tests in 14 suites passed"
         self.assertEqual(swift_count(valid), total)
         for log in ("Executed 0 tests, with 0 failures", f"Test run with {total-1} tests passed",

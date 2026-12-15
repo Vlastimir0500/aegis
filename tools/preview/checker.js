@@ -103,9 +103,11 @@
   }
 
   function links(raw) {
-    const text = normalized(raw), rx = /(?:[a-z][a-z0-9+.-]*:\/\/)?[^\s<>"'()\[\]{}]*[^\s<>"'()\[\]{}.,!?;:]/gi, seen = new Set(), out = [];
+    const text = normalized(raw), rx = /(?:[a-z][a-z0-9+.-]*:\/\/)?[^\s<>"'()\[\]{}]*[^\s<>"'()\[\]{}.,!?;:]/gi, seen = new Set(), candidates = new Set(), out = [];
     for (const m of text.matchAll(rx)) {
       if (out.length >= 8) break;
+      if (!m[0].includes(".") || candidates.has(m[0])) continue;
+      candidates.add(m[0]);
       const a = analyze(m[0]);
       if (a && !seen.has(a.original.toLowerCase())) { seen.add(a.original.toLowerCase()); out.push(a); }
     }
