@@ -73,8 +73,10 @@ final class AEGISUITests: XCTestCase {
         let e = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(e.waitForExistence(timeout: 10), "missing \(id)")
         let label = e.label
-        print("AX [\(id)] label=\(String(reflecting: label)) value=\(String(describing: e.value))")
-        return label
+        let value = e.value as? String ?? ""
+        print("AX [\(id)] label=\(String(reflecting: label)) value=\(String(reflecting: value))")
+        // macOS often reports a static text's words as its value, not its label.
+        return label.isEmpty ? value : label
     }
 
     /// The defining moment, end to end, by tapping like a person.
