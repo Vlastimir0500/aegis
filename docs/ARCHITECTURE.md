@@ -93,3 +93,9 @@ Home leads to the checker, recovery steps and saved people. The checker can read
 A separately saved number is rechecked against the trusted list on the review sheet. A system link is created only for the numeric call or text destination. Cancel returns without any system handoff. See the privacy report for OS storage and backup boundaries.
 
 The optional browser demonstration lives in `tools/preview`. Its generated lists and instructions follow the Swift sources. JavaScript regular expressions and its 5,000 UTF-16-unit limit can behave differently from Swift Unicode matching. The preview does not run Vision or the adaptive Swift engine.
+
+## Verification boundary
+
+Production screens use native SwiftUI scroll views. In UI tests only, a view modifier exposes offset and vertical range through an automation identifier. The tests still use gestures, inspect the window and require the complete accessibility audit. The geometry calculations are also compiled and exercised on the development host. Message entry, analysis and editing share one local draft. A result removes the composer from the layout. Edit returns to the draft and clearing or leaving discards it. The checker cancels pending image recognition when analysis starts.
+
+The workflow partitions named tests into focused, interaction and accessibility groups. The final record retains the unmodified native logs, per-job manifests and screenshot hashes. Individual device results cannot stand in for other devices or be mixed across attempts. The release ZIP is assembled from the verified Git revision and compared against its original blobs.

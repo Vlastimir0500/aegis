@@ -28,6 +28,13 @@ struct MessageCheckView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalClass
+    private var stackSources: Bool { horizontalClass == .compact || typeSize >= .xLarge }
+    #else
+    private var stackSources: Bool { typeSize >= .xLarge }
+    #endif
+    @AccessibilityFocusState private var editorFocused: Bool
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.scenePhase) private var phase
     @State private var showExamples = false
@@ -45,8 +52,12 @@ struct MessageCheckView: View {
         ScrollViewReader { proxy in
             page
                 .onChange(of: assessment) { _, found in
-                    guard found != nil else { return }
-                    withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("messageResult", anchor: .top) }
+                    if found == nil {
+                        proxy.scrollTo("messageEntry", anchor: .top)
+                        editorFocused = true
+                    } else if !voiceOver {
+                        withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("messageResult", anchor: .top) }
+                    }
                 }
                 .onChange(of: selected) { _, kind in
                     guard kind != nil, !voiceOver else { return }
@@ -79,6 +90,35 @@ struct MessageCheckView: View {
 
     private var page: some View {
         Page {
+            if let assessment {
+                VStack(alignment: .leading, spacing: 20) {
+                    result(assessment)
+                    Button("Edit this message") {
+                        voice.stop()
+                        selected = nil
+                        self.assessment = nil
+                    }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityIdentifier("editMessage")
+                    clearButton
+                }
+                .id("messageResult")
+            } else {
+                editor.id("messageEntry")
+            }
+        }
+    }
+
+    private var clearButton: some View {
+        Button("Clear this message", action: clear)
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("clearMessage")
+    }
+
+    // Keep the secure system paste control and the keyboard out of the
+    // results page. Editing brings the original local draft back.
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 20) {
             Text("Let’s look at it together").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("AEGIS checks the words on this device. It never opens the links and clears its copy when you leave. Leave out passwords and codes.")
                 .font(.title3)
@@ -92,9 +132,10 @@ struct MessageCheckView: View {
                     .padding(16)
                     .background(Color.card, in: .rect(cornerRadius: 18))
                     .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(isTyping ? Color.aegis : Color.line, lineWidth: isTyping ? 2.5 : 1) }
+                    .accessibilityFocused($editorFocused)
                     .accessibilityLabel("Message to check")
                     .accessibilityIdentifier("messageText")
-                let sources = typeSize >= .xLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                let sources = stackSources ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
                 sources {
                     PasteButton(payloadType: String.self) { strings in
                         let pasted = strings.joined(separator: "\n")
@@ -104,11 +145,15 @@ struct MessageCheckView: View {
                     .buttonBorderShape(.roundedRectangle(radius: 18))
                     .controlSize(.large)
                     .tint(.aegis)
-                    .frame(maxWidth: .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .accessibilityLabel("Paste a copied message")
+                    .accessibilityHint("Available when you have copied text")
                     .accessibilityIdentifier("pasteMessage")
                     // The label closure is Sendable, so it captures the value, not the view.
                     PhotosPicker(selection: $picked, matching: .screenshots) { [isReading] in
-                        Label(isReading ? "Reading…" : "Screenshot", systemImage: "photo")
+                        Label(isReading ? "Reading…" : "Choose a screenshot", systemImage: "photo")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(QuietButtonStyle())
                     .accessibilityLabel(isReading ? "Reading the screenshot" : "Choose a screenshot")
@@ -123,16 +168,7 @@ struct MessageCheckView: View {
             Button(action: look) { Label("Show me what to notice", systemImage: "text.magnifyingglass") }
                 .buttonStyle(MainButtonStyle())
                 .accessibilityIdentifier("look")
-            if !text.isEmpty || isReading {
-                Button("Clear this message", action: clear)
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityIdentifier("clearMessage")
-            }
-            if let assessment {
-                VStack(alignment: .leading, spacing: 20) { result(assessment) }
-                    .id("messageResult")
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
+            if !text.isEmpty || isReading { clearButton }
         }
     }
 
@@ -222,6 +258,9 @@ struct MessageCheckView: View {
             problem = "Paste or type the message first."
             return
         }
+        // A late OCR response must never replace a message being reviewed.
+        picked = nil
+        isReading = false
         problem = nil
         let result = MessageChecker().assess(text)
         let language = NLLanguageRecognizer()

@@ -19,25 +19,28 @@ final class AEGISUITests: XCTestCase {
     private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.descendants(matching: .any)[id].firstMatch
         guard e.exists || e.waitForExistence(timeout: 10) else {
+            photo("audit-missing-\(id)")
             XCTFail("missing \(id)", file: file, line: line)
             return
         }
-        // A target may be above the viewport after a correction or below it
-        // after help arrives. Move the column that actually owns this target.
-        if !e.isHittable {
-            let owner = app.scrollViews.containing(.any, identifier: id).firstMatch
-            let area = owner.exists ? owner : app.scrollViews.firstMatch
-            for _ in 0..<20 {
-                if e.isHittable || !area.exists { break }
-                let above = !e.frame.isEmpty && e.frame.midY < area.frame.midY
-                #if os(macOS)
-                area.scroll(byDeltaX: 0, deltaY: above ? 160 : -160)
-                #else
-                if above { area.swipeDown(velocity: .slow) } else { area.swipeUp(velocity: .slow) }
-                #endif
+        // AppKit can report a partly obscured button as hittable even when
+        // its click point is below the scroll area. Check both conditions.
+        let owner = app.scrollViews.containing(.any, identifier: id).firstMatch
+        let inScroll = owner.exists
+        var reached = false
+        for attempt in 0...20 {
+            let frame = e.frame
+            let view = inScroll ? viewport(of: owner) : windowFrame
+            if AuditGeometry.containsCenter(frame, in: view), e.isEnabled, e.isHittable {
+                reached = true
+                break
             }
+            guard inScroll, !view.isNull, attempt < 20 else { break }
+            let down = frame.isEmpty || frame.midY > view.midY
+            drag(owner, in: view, down: down)
         }
-        guard e.isEnabled, e.isHittable else {
+        guard reached else {
+            photo("audit-unreachable-\(id)")
             XCTFail("unreachable \(id) at \(e.frame)", file: file, line: line)
             return
         }
@@ -63,22 +66,32 @@ final class AEGISUITests: XCTestCase {
     }
 
     private func photo(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        #if os(macOS)
+        let window = app.windows.firstMatch
+        let shot = XCTAttachment(screenshot: window.exists ? window.screenshot() : app.screenshot())
+        #else
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        #endif
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
     }
 
+    private var windowFrame: CGRect {
+        #if os(macOS)
+        return app.windows.firstMatch.frame
+        #else
+        return app.frame
+        #endif
+    }
+
     private func viewport(of area: XCUIElement) -> CGRect {
-        var view = area.frame.intersection(app.frame)
+        var barFrame: CGRect?
         #if os(iOS)
         let bar = app.navigationBars.firstMatch
-        if bar.exists, bar.frame.intersects(view) {
-            let top = max(view.minY, bar.frame.maxY)
-            view = CGRect(x: view.minX, y: top, width: view.width, height: max(0, view.maxY - top))
-        }
+        if bar.exists { barFrame = bar.frame }
         #endif
-        return view
+        return AuditGeometry.viewport(area: area.frame, window: windowFrame, bar: barFrame) ?? .null
     }
 
     /// Static addresses deliberately reject taps. Reveal the actual words
@@ -94,11 +107,12 @@ final class AEGISUITests: XCTestCase {
         for attempt in 0...40 {
             let view = viewport(of: area)
             let frame = target.frame
-            if !frame.isEmpty, view.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+            if AuditGeometry.containsCenter(frame, in: view) {
                 photo(name)
                 return
             }
-            guard attempt < 40, try scroll(area, down: frame.midY > view.midY) else { break }
+            guard attempt < 40, !view.isNull else { break }
+            drag(area, in: view, down: frame.midY > view.midY)
         }
         photo("audit-unreachable-\(name)")
         XCTFail("\(id) is outside the captured viewport for \(name)")
@@ -229,6 +243,11 @@ final class AEGISUITests: XCTestCase {
         tap("look")
         XCTAssertTrue(app.staticTexts["Things to notice"].waitForExistence(timeout: 5))
         photo("17-message-cues")
+        tap("editMessage")
+        XCTAssertFalse(app.descendants(matching: .any)["concernTitle"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["messageText"].firstMatch.waitForExistence(timeout: 5))
+        tap("look")
+        XCTAssertTrue(app.staticTexts["Things to notice"].waitForExistence(timeout: 5))
     }
 
     func testDrill() {
@@ -272,8 +291,20 @@ final class AEGISUITests: XCTestCase {
         goBack()
         XCTAssertTrue(app.descendants(matching: .any)["homeCallTrusted"].firstMatch.waitForExistence(timeout: 5), "home should offer the call")
         tap("protectionSetup")
+        #if os(iOS)
+        let guideRow = app.buttons["setting-unknownSenders"].firstMatch
+        XCTAssertTrue(guideRow.waitForExistence(timeout: 5))
+        XCTAssertFalse(guideRow.isSelected)
+        #endif
         tap("setting-unknownSenders")
+        #if os(iOS)
+        XCTAssertTrue(guideRow.isSelected, "A reviewed guide row must be selected")
+        #endif
         photo("37-iphone-protection")
+        tap("setting-unknownSenders")
+        #if os(iOS)
+        XCTAssertFalse(guideRow.isSelected, "A second tap must remove the review mark")
+        #endif
         goBack(); tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
         XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
         tap("textTrusted")
@@ -331,102 +362,98 @@ final class AEGISUITests: XCTestCase {
     #endif
 
     private enum SweepError: Error {
-        case missingArea(String), invalidViewport(CGRect), missingContent(CGRect), limit(String, Int)
+        case missingArea(String), invalidViewport(CGRect), unavailableGeometry(Int)
+        case stalled(String, Int, Int), missedInterval(String, Int, Int), limit(String, Int)
     }
 
-    /// Only issue a receipt after every region reached both ends and every
-    /// sampled position passed. Continue collecting issues after a finding.
+    /// The identifier reports the view's own offset, independent of moving
+    /// scroll indicators and of changes to the underlying AX tree.
+    private func position(_ index: Int) throws -> AuditPosition {
+        for _ in 0..<8 {
+            let id = app.scrollViews.element(boundBy: index).identifier
+            if let reading = AuditPosition(id) { return reading }
+            Thread.sleep(forTimeInterval: 0.12)
+        }
+        throw SweepError.unavailableGeometry(index)
+    }
+
+    /// Measure progress across audits too. If a Dynamic Type pass resets a
+    /// scroll position, seek back through the already audited interval.
     private func audit(_ screen: String) throws {
-        Thread.sleep(forTimeInterval: 1.5)
-        var clean = try auditPosition(screen, location: "opened")
         let count = app.scrollViews.count
         do {
             guard count > 0 else { throw SweepError.missingArea(screen) }
+            let opened = try (0..<count).map { try position($0) }
+            var clean = try auditPosition(screen, location: "opened")
             for index in 0..<count {
                 let area = app.scrollViews.element(boundBy: index)
-                let limit = 40
-                var rewound = 0
-                while rewound < limit, try scroll(area, down: false) { rewound += 1 }
-                guard rewound < limit else { throw SweepError.limit(screen, index) }
-                if rewound > 0 {
+                let view = viewport(of: area)
+                guard !view.isNull else { throw SweepError.invalidViewport(view) }
+                var current = try position(index)
+                var moves = 0
+                // A reset can require extra gestures, never extra receipts.
+                func move(down: Bool) throws {
+                    guard moves < 80 else { throw SweepError.limit(screen, index) }
+                    let before = current
+                    for attempt in 0..<2 {
+                        moves += 1
+                        drag(area, in: view, down: down, alternate: attempt == 1)
+                        current = try position(index)
+                        let delta = down ? current.y - before.y : before.y - current.y
+                        if delta > AuditPosition.tolerance { return }
+                    }
+                    throw SweepError.stalled(screen, index, before.y)
+                }
+                while !current.atTop { try move(down: false) }
+                if !opened[index].atTop {
                     let passed = try auditPosition(screen, location: "\(index)-top")
                     clean = clean && passed
                 }
-                var stops = 0
-                while stops < limit, try scroll(area, down: true) {
-                    stops += 1
-                    let passed = try auditPosition(screen, location: "\(index)-\(stops)")
+                var last = current
+                var positions = 1
+                print("AEGIS_OFFSET [\(screen) \(index)] \(last.y)/\(last.end) height=\(Int(view.height.rounded(.up)))")
+                while !last.atBottom {
+                    guard positions < 40 else { throw SweepError.limit(screen, index) }
+                    current = try position(index)
+                    while current.y <= last.y + AuditPosition.tolerance, !current.atBottom {
+                        try move(down: true)
+                    }
+                    guard current.advances(from: last, visibleHeight: view.height) else {
+                        throw SweepError.missedInterval(screen, last.y, current.y)
+                    }
+                    print("AEGIS_OFFSET [\(screen) \(index)] \(current.y)/\(current.end) height=\(Int(view.height.rounded(.up)))")
+                    let passed = try auditPosition(screen, location: "\(index)-\(positions)")
                     clean = clean && passed
+                    last = current
+                    positions += 1
                 }
-                guard stops < limit else { throw SweepError.limit(screen, index) }
-                print("AUDITED [\(screen)] area \(index + 1): \(stops + 1) positions")
+                print("AUDITED [\(screen)] area \(index + 1): \(positions) positions")
             }
             guard app.scrollViews.count == count else { throw SweepError.missingArea(screen) }
+            if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }
         } catch {
             print("AUDIT [\(screen)] incomplete scroll coverage: \(error)")
             photo("audit-incomplete-\(screen)")
             throw error
         }
-        if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }
     }
 
-    private func descendants(of e: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
-        e.children.flatMap { [$0] + descendants(of: $0) }
-    }
-
-    private struct Landmark {
-        let key: String
-        let y: CGFloat
-    }
-
-    /// Compare the resting positions of content, independent of AX tree order,
-    /// transient scroll indicators, focus rings and animated decorations.
-    private func landmarks(in area: XCUIElement, viewport: CGRect) throws -> [Landmark] {
-        let visible = try descendants(of: area.snapshot()).filter {
-            !$0.frame.isEmpty && $0.frame.intersects(viewport)
-        }
-        let content = visible.filter {
-            switch $0.elementType {
-            case .button, .staticText, .textField, .textView, .link, .switch, .secureTextField: true
-            default: false
-            }
-        }
-        let anchors = content.isEmpty ? visible.filter {
-            $0.elementType != .scrollBar && !$0.label.isEmpty &&
-                !$0.label.localizedCaseInsensitiveContains("scroll bar")
-        } : content
-        return anchors.map {
-            Landmark(key: "\($0.elementType.rawValue)|\($0.identifier.isEmpty ? $0.label : $0.identifier)", y: $0.frame.minY)
-        }.sorted { $0.key == $1.key ? $0.y < $1.y : $0.key < $1.key }
-    }
-
-    /// Drag by half the viewport and pause before releasing, so adjacent
-    /// audited positions overlap even on long pages at accessibility sizes.
-    private func scroll(_ area: XCUIElement, down: Bool) throws -> Bool {
-        let view = viewport(of: area)
-        guard view.height > 80, view.width > 0 else { throw SweepError.invalidViewport(view) }
-        let before = try landmarks(in: area, viewport: view)
-        guard !before.isEmpty else { throw SweepError.missingContent(view) }
+    private func drag(_ area: XCUIElement, in view: CGRect, down: Bool, alternate: Bool = false) {
         #if os(macOS)
-        let amount = min(160, view.height / 2)
+        let amount = min(180, view.height * 0.45)
         area.scroll(byDeltaX: 0, deltaY: down ? -amount : amount)
         #else
         let frame = area.frame
         func point(_ fraction: CGFloat) -> XCUICoordinate {
-            let x = (view.midX - frame.minX) / frame.width
+            let x = (view.minX + view.width * (alternate ? 0.72 : 0.25) - frame.minX) / frame.width
             let y = (view.minY + view.height * fraction - frame.minY) / frame.height
             return area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
         }
-        let low = point(0.8), high = point(0.3)
+        let low = point(0.73), high = point(0.31)
         (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low,
                                   withVelocity: .default, thenHoldForDuration: 0.3)
         #endif
-        Thread.sleep(forTimeInterval: 0.8)
-        let after = try landmarks(in: area, viewport: view)
-        guard !after.isEmpty else { throw SweepError.missingContent(view) }
-        return before.count != after.count || zip(before, after).contains { pair in
-            pair.0.key != pair.1.key || abs(pair.0.y - pair.1.y) > 2
-        }
+        Thread.sleep(forTimeInterval: 0.25)
     }
 
     #if os(iOS)
@@ -454,9 +481,10 @@ final class AEGISUITests: XCTestCase {
 
     func testAuditRehearsal() throws {
         continueAfterFailure = true
+        launch()
+        XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 15))
         XCUIDevice.shared.appearance = .light
         XCUIDevice.shared.orientation = .portrait
-        launch()
         XCTAssertTrue(app.staticTexts["lightHome"].waitForExistence(timeout: 10))
         XCTAssertLessThan(app.frame.width, app.frame.height, "expected portrait")
         try audit("home")
@@ -592,10 +620,16 @@ final class AEGISUITests: XCTestCase {
     }
 
     func testDarkAppearance() throws {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
         launch()
-        XCTAssertTrue(app.staticTexts["darkHome"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 15))
+        let previous = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = previous }
+        XCUIDevice.shared.appearance = .dark
+        guard app.staticTexts["darkHome"].waitForExistence(timeout: 15) else {
+            photo("audit-missing-dark-home")
+            XCTFail("The active window did not receive dark appearance")
+            return
+        }
         photo("24-dark-home")
         tap("checkMessage"); tap("showExamples"); tap("example-m02"); tap("look")
         try photo("39-dark-protection", showing: "concernTitle")
@@ -606,10 +640,18 @@ final class AEGISUITests: XCTestCase {
     }
 
     func testLandscape() throws {
+        launch()
+        XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 15))
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        launch()
+        XCTAssertGreaterThan(app.frame.width, app.frame.height, "expected landscape before first aid")
         tap("recovery"); tap("mishap-sharedCode")
+        guard app.descendants(matching: .any)["recoveryProgress"].firstMatch.waitForExistence(timeout: 10),
+              app.buttons["step-0"].exists else {
+            photo("audit-missing-landscape-steps")
+            XCTFail("Expected the recovery instructions after selecting shared code")
+            return
+        }
         try audit("landscape-first-aid")
         goBack(); goBack()
         tap("payBill"); tap("begin"); waitForHelp(); photo("26-landscape")

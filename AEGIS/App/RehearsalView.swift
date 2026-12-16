@@ -13,6 +13,7 @@ struct RehearsalView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var goalIsFocused: Bool
+    @AccessibilityFocusState private var feedbackIsFocused: Bool
 
     init(model: RehearsalModel, leaveTitle: String = "Stop for now", leave: @escaping (RehearsalModel) -> Void = { $0.stop() },
          finished: @escaping (RehearsalSession) -> Void) {
@@ -80,6 +81,9 @@ struct RehearsalView: View {
         .onChange(of: voiceOver) { _, on in model.voiceOverIsRunning = on }
         .onChange(of: scenePhase) { _, phase in model.isActive = phase == .active }
         .onChange(of: model.session.stepIndex) { goalIsFocused = true }
+        .onChange(of: model.corrections) {
+            if voiceOver { feedbackIsFocused = true }
+        }
         .onChange(of: model.session.isFinished) { _, done in if done { finished(model.session) } }
     }
 
@@ -98,13 +102,13 @@ struct RehearsalView: View {
     private var phoneScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                phone.id("phoneTop").padding(4)
+                phone.id("phoneTop").padding(.horizontal, 4).padding(.bottom, 22)
             }
             .accessibilityLabel("Practice phone")
             .scrollBounceBehavior(.basedOnSize)
             .solidEdges()
             .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
-            .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id) }
+            .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id, anchor: .center) }
         }
     }
 
@@ -123,7 +127,7 @@ struct RehearsalView: View {
             .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
             .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
             .onChange(of: model.helpTarget) { _, id in
-                if model.note == nil { scroll(proxy, to: id) }
+                if model.note == nil { scroll(proxy, to: id, anchor: .center) }
             }
         }
     }
@@ -178,6 +182,7 @@ struct RehearsalView: View {
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(note)
+                    .accessibilityFocused($feedbackIsFocused)
                     .accessibilityIdentifier("note")
                     .id("feedback")
             } else if model.showsHint {

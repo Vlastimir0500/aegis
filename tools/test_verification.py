@@ -12,7 +12,7 @@ class VerificationTests(unittest.TestCase):
     def test_every_audit_must_report_success_once(self):
         from evidence import checkpoints, audit_passed
         for platform in ("mac", "iphone", "ipad"):
-            expected = [f"AUDITED [{name}] area 1: 1 positions\nAEGIS_AUDIT_OK [{name}] areas=1"
+            expected = [f"AEGIS_OFFSET [{name} 0] 0/0 height=500\nAUDITED [{name}] area 1: 1 positions\nAEGIS_AUDIT_OK [{name}] areas=1"
                         for name in checkpoints(platform)]
             audit_passed("\n".join(expected), platform)
             for bad in (expected[1:], expected + expected[:1], []):
@@ -23,6 +23,8 @@ class VerificationTests(unittest.TestCase):
         from evidence import checkpoints, audit_passed
         for platform in ("mac", "iphone", "ipad"):
             valid = "\n".join(
+                f"AEGIS_OFFSET [{name} 0] 0/0 height=500\n" +
+                "".join(f"AEGIS_OFFSET [{name} 1] {n*100}/3900 height=225\n" for n in range(40)) +
                 f"AUDITED [{name}] area 1: 1 positions\nAUDITED [{name}] area 2: 40 positions\n"
                 f"AEGIS_AUDIT_OK [{name}] areas=2" for name in checkpoints(platform))
             audit_passed(valid, platform)
@@ -33,6 +35,18 @@ class VerificationTests(unittest.TestCase):
                         valid + "\nAEGIS_AUDIT_OK [home]", valid + "\nAUDITED [absent] area 1: 1 positions"):
                 with self.subTest(platform=platform, bad=bad[:100]), self.assertRaises(ValueError):
                     audit_passed(bad, platform)
+
+    def test_rejects_unfinished_repeated_or_gapped_scroll_offsets(self):
+        from evidence import checkpoints, audit_passed
+        valid = "\n".join(
+            f"AEGIS_OFFSET [{n} 0] 0/600 height=500\nAEGIS_OFFSET [{n} 0] 300/600 height=500\n"
+            f"AEGIS_OFFSET [{n} 0] 600/600 height=500\nAUDITED [{n}] area 1: 3 positions\n"
+            f"AEGIS_AUDIT_OK [{n}] areas=1" for n in checkpoints("mac"))
+        audit_passed(valid, "mac")
+        for old, new in (("] 0/600", "] 7/600"), ("300/600", "0/600"), ("300/600", "495/600"),
+                         ("600/600", "490/600"), ("height=500", "height=0"), ("0/600", "0/-1")):
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                audit_passed(valid.replace(old, new, 1), "mac")
 
     def test_exporter_preserves_named_audit_diagnostics(self):
         import re

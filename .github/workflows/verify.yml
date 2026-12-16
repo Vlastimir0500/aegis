@@ -1,6 +1,8 @@
 name: Verify
-run-name: Verify ${{ inputs.runner }} | ${{ inputs.platforms }} | ${{ inputs.tests || 'all' }}
+run-name: Verify ${{ inputs.runner || 'xcode-27' }} | ${{ inputs.platforms || 'engine mac iphone ipad' }} | ${{ inputs.tests || 'all' }}
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       platforms:
@@ -8,10 +10,10 @@ on:
         default: engine mac iphone ipad
         required: true
       tests:
-        description: Space-separated XCTest methods. Leave blank for the full suite
+        description: XCTest method names. Blank runs the complete selected suites
         default: ''
       runner:
-        description: Only Xcode 27 qualifies for release
+        description: Only Xcode 27.2 qualifies for release
         type: choice
         options: [xcode-27, macos-26-intel, macos-26]
         default: xcode-27
@@ -23,26 +25,174 @@ permissions:
 concurrency:
   group: native-${{ github.sha }}
   cancel-in-progress: false
+env:
+  PLATFORMS: ${{ inputs.platforms || 'engine mac iphone ipad' }}
+  TESTS: ${{ inputs.tests || '' }}
+  RUNNER_LABEL: ${{ inputs.runner || 'xcode-27' }}
+  REQUESTED_SHA: ${{ inputs.revision || '' }}
 jobs:
-  apple:
-    if: inputs.revision == '' || inputs.revision == github.sha
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 110
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.scope.outputs.engine }}
+      full: ${{ steps.scope.outputs.full }}
+      focus: ${{ steps.scope.outputs.focus }}
+      ui: ${{ steps.scope.outputs.ui }}
+      audit: ${{ steps.scope.outputs.audit }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Confirm public repository for hosted execution
+        env:
+          VISIBILITY: ${{ github.event.repository.visibility }}
+        run: test "$VISIBILITY" = public
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Verify the selected revision
+          ref: ${{ github.sha }}
+      - id: scope
+        run: python3 tools/apple_plan.py
+
+  portable:
+    name: Portable checks
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - run: python3 tools/local.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: portable-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/portable
+          if-no-files-found: error
+          retention-days: 14
+
+  engine:
+    name: Swift engine
+    needs: plan
+    if: needs.plan.outputs.engine == 'true'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 25
+    env:
+      SEGMENT: engine
+      LIMIT: 18
+    steps: &apple
+      - *checkout
+      - name: Verify this segment
         env:
-          PLATFORMS: ${{ inputs.platforms }}
-          TESTS: ${{ inputs.tests }}
-          RUNNER_LABEL: ${{ inputs.runner }}
-          EXPECTED_SHA: ${{ github.sha }}
-        run: bash tools/verify.sh "$PLATFORMS" "$TESTS"
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+        timeout-minutes: ${{ fromJSON(env.LIMIT) }}
+        run: python3 -u tools/native.py --segment
+      - name: Recover available screenshots from interrupted builds
+        if: failure() || cancelled()
+        timeout-minutes: 3
+        run: python3 tools/native.py --salvage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-${{ github.sha }}-${{ github.run_attempt }}-${{ env.SEGMENT }}
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+  regression:
+    name: ${{ matrix.segment }}
+    needs: plan
+    if: needs.plan.outputs.focus != '[]'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        segment: ${{ fromJSON(needs.plan.outputs.focus) }}
+    env:
+      SEGMENT: ${{ matrix.segment }}
+      LIMIT: 32
+    steps: *apple
+
+  interaction:
+    name: ${{ matrix.segment }}
+    needs: [plan, regression]
+    if: needs.plan.outputs.ui != '[]'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        segment: ${{ fromJSON(needs.plan.outputs.ui) }}
+    env:
+      SEGMENT: ${{ matrix.segment }}
+      LIMIT: 47
+    steps: *apple
+
+  accessibility:
+    name: ${{ matrix.segment }}
+    needs: [plan, regression]
+    if: needs.plan.outputs.audit != '[]'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 98
+    strategy:
+      fail-fast: false
+      matrix:
+        segment: ${{ fromJSON(needs.plan.outputs.audit) }}
+    env:
+      SEGMENT: ${{ matrix.segment }}
+      LIMIT: 90
+    steps: *apple
+
+  screenshots:
+    name: Screenshot collection
+    needs: [plan, regression, interaction, accessibility]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.focus != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.gallery.outputs.digest }}
+    steps:
+      - *checkout
+      - &download
+        uses: actions/download-artifact@v8
+        with:
+          pattern: native-${{ github.sha }}-${{ github.run_attempt }}-*
+          path: build/parts
+      - id: gallery
+        run: python3 tools/apple_collect.py screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/screenshots
+          if-no-files-found: error
+          retention-days: 14
+
+  qualification:
+    name: Release qualification and diagnostics
+    needs: [plan, portable, engine, regression, interaction, accessibility, screenshots]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - *checkout
+      - *download
+      - name: Download matching Linux evidence
+        if: needs.portable.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: portable-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/portable
+      - name: Check original receipts and exact test coverage
+        if: always()
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+          CAPTURE_DIGEST: ${{ needs.screenshots.outputs.digest }}
+        run: python3 tools/apple_collect.py qualify
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: apple-${{ github.sha }}-${{ github.run_attempt }}
           path: out
-          retention-days: 14
           if-no-files-found: error
+          retention-days: 14

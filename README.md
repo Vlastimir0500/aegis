@@ -17,7 +17,7 @@ AEGIS is a research prototype. The learning results come from simulation. No old
 
 Run `python tools/local.py` from a checkout with Python 3.10+ and Swift 6.4.3. Use `python3` on hosts where needed. This checks the project, assets, static accessibility and offline contracts, tooling tests, syntax in both Apple branches, strict Swift compilation, all engine tests, an optimized benchmark build, a protection fixture, the planner run and a fresh seeded benchmark replay. See the [verification guide](docs/VERIFICATION.md) for Windows, WSL, CI and release instructions.
 
-On a Mac, run `bash tools/verify.sh` to build and test the three native targets. **Apple verification remains incomplete.** The [last Apple run](https://github.com/Vlastimir0500/aegis/actions/runs/49440641797) on 1733fcd passed the engine and iOS build. Mac and iPhone audits failed. Cancellation prevented the iPad suite. The protection branch needs its own full run. No screenshots or records from another revision qualify for packaging.
+On a Mac, run `bash tools/verify.sh` to build and test all three native targets. **Apple verification remains incomplete.** [Run 49537135926](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) passed all 128 engine tests and the simulator build at `4689ae8`. Mac and iPhone tests failed and iPad was interrupted. See the [failure analysis](docs/ACCESSIBILITY_REPORT.md). A push to `dev` starts focused device tests automatically. Watch with `python tools/ci.py --branch dev`. Packaging requires the matching native record and local replay of both message collections.
 
 ## Evidence and limitations
 

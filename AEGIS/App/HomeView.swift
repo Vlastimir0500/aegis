@@ -26,12 +26,14 @@ struct HomeView: View {
             Page(spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What would you like to do?")
+                        .fixedSize(horizontal: false, vertical: true)
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(headingID)
-                    Text("Check a message before you act on it, get help if something went wrong, or practice where no money moves.")
+                    Text("Check a message, find recovery steps or practice at your own pace.")
+                        .fixedSize(horizontal: false, vertical: true)
                         .font(.title3)
-                        .foregroundStyle(Color.quietInk)
+                        .foregroundStyle(Color.ink)
                 }
                 if let warning = app.storageWarning {
                     Label(warning, systemImage: "exclamationmark.circle")
@@ -97,9 +99,10 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Practice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Practice at your own pace. No money moves and no messages are sent.")
+                    Text("No money moves and no messages are sent during practice.")
+                        .fixedSize(horizontal: false, vertical: true)
                         .font(.body)
-                        .foregroundStyle(Color.quietInk)
+                        .foregroundStyle(Color.ink)
                 }
                 .padding(.top, 8)
                 Button { path.append(.story) } label: {
@@ -171,7 +174,9 @@ struct HomeView: View {
             }
         }
         #if os(macOS)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("AEGIS navigation")
+        .accessibilityIdentifier("aegisNavigation")
         #endif
         .tint(.aegis)
         .environment(\.targetHeight, app.preferences.targetSize.rawValue)
@@ -218,12 +223,12 @@ struct HomeView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title3)
-                    if let note { Text(note).font(.body).foregroundStyle(Color.quietInk) }
+                    if let note { Text(note).font(.body).foregroundStyle(Color.ink) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if !typeSize.isAccessibilitySize {
-                    Image(systemName: "chevron.forward").font(.body).foregroundStyle(Color.quietInk).accessibilityHidden(true)
+                    Image(systemName: "chevron.forward").font(.body).foregroundStyle(Color.ink).accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 16)

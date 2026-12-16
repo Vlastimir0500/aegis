@@ -110,6 +110,33 @@ struct Page<Content: View>: View {
     }
 }
 
+/// Report the actual range of each scroll view during UI tests. The probe
+/// changes only the automation identifier. It never moves content, overrides
+/// spoken values, adds controls or excludes an element from an audit.
+private struct ScrollDiagnostics: ViewModifier {
+    @State private var metrics = "aegisScroll:pending"
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+            content
+                .onScrollGeometryChange(for: String.self) { g in
+                    let offset = g.contentOffset.y + g.contentInsets.top
+                    let extent = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom
+                    let end = max(0, extent - g.containerSize.height)
+                    guard offset.isFinite, end.isFinite, g.containerSize.height > 0 else {
+                        return "aegisScroll:pending"
+                    }
+                    return "aegisScroll:\(Int(offset.rounded())):\(Int(end.rounded()))"
+                } action: { _, value in
+                    metrics = value
+                }
+                .accessibilityIdentifier(metrics)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     /// Keeps words readable where a scrolling page meets the bars. The system
     /// default shows them blurred or faded.
@@ -120,9 +147,9 @@ extension View {
         let solid = self
         #endif
         if #available(iOS 26, macOS 26, *) {
-            solid.scrollEdgeEffectStyle(.hard, for: .all)
+            solid.scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics())
         } else {
-            solid
+            solid.modifier(ScrollDiagnostics())
         }
     }
 }

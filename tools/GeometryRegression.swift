@@ -1,0 +1,34 @@
+import Foundation
+
+@main
+enum GeometryRegression {
+    static func main() {
+        // 49537135926. The Mac application exposed no frame. Its window did.
+        let mac = CGRect(x: 22, y: 31, width: 980, height: 674)
+        let scroll = CGRect(x: 22, y: 83, width: 980, height: 622)
+        precondition(AuditGeometry.viewport(area: scroll, window: .null, bar: nil) == nil)
+        precondition(AuditGeometry.viewport(area: scroll, window: mac, bar: nil) == scroll)
+        let story = CGRect(x: 192, y: 702, width: 640, height: 86)
+        precondition(!AuditGeometry.containsCenter(story, in: scroll))
+        precondition(AuditGeometry.containsCenter(story.offsetBy(dx: 0, dy: -160), in: scroll))
+        let phone = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let bar = CGRect(x: 0, y: 58, width: 402, height: 54)
+        precondition(AuditGeometry.viewport(area: phone, window: phone, bar: bar)?.minY == 112)
+        for id in ["", "aegisScroll:pending", "aegisScroll:1:-1", "aegisScroll:-8:9",
+                   "aegisScroll:100:42", "aegisScroll:0:0:1", "aegisScroll:0:"] {
+            precondition(AuditPosition(id) == nil)
+        }
+        let start = AuditPosition("aegisScroll:0:850")!
+        let middle = AuditPosition("aegisScroll:400:850")!
+        let last = AuditPosition("aegisScroll:849:850")!
+        precondition(start.atTop && !start.atBottom && !last.atTop && last.atBottom)
+        precondition(middle.advances(from: start, visibleHeight: 762))
+        precondition(last.advances(from: middle, visibleHeight: 762))
+        precondition(!last.advances(from: start, visibleHeight: 762))
+        precondition(!middle.advances(from: middle, visibleHeight: 762))
+        precondition(!start.advances(from: middle, visibleHeight: 762))
+        let short = AuditPosition("aegisScroll:0:0")!
+        precondition(short.atTop && short.atBottom)
+        print("Viewport and scroll progress regressions passed")
+    }
+}

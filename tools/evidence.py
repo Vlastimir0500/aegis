@@ -47,7 +47,18 @@ def ui_passed(log, device, subset=None):
     expected = sorted(subset or names(device))
     actual = sorted(re.findall(r"Test Case '[^\n]+ (test\w+)\]' passed", log))
     check(actual == expected, f"{device} incomplete. Missing {sorted(set(expected)-set(actual))}")
-    check(re.search(fr"Executed {len(expected)} tests?, with 0 failures", log), f"No clean XCTest summary on {device}")
+    # A segmented device run must have its own real XCTest summary for each
+    # disjoint batch. Never synthesize a combined XCTest count.
+    if "AEGIS_SEGMENT [" in log:
+        from apple_plan import parts
+        chunks = re.split(r"^AEGIS_SEGMENT \[([\w-]+)\]\r?\n", log, flags=re.M)
+        schedule = parts([device], [])
+        check(subset is None and not chunks[0] and chunks[1::2] == list(schedule),
+              f"Unexpected XCTest segments for {device}")
+        for name, piece in zip(chunks[1::2], chunks[2::2]):
+            ui_passed(piece, device, schedule[name])
+    else:
+        check(re.search(fr"Executed {len(expected)} tests?, with 0 failures", log), f"No clean XCTest summary on {device}")
     check(not re.search(r"Test Case .* (skipped|failed)|^AUDIT \[", log, re.M), f"Unresolved finding on {device}")
     return actual
 
@@ -77,6 +88,23 @@ def audit_passed(log, device):
         areas = sorted(int(i) for screen, i, _ in sweeps if screen == name)
         check(areas == list(range(1, int(count) + 1)), f"{device} missing or repeated area on {name}")
     check(all(int(positions) <= 40 for _, _, positions in sweeps), f"{device} scroll limit reached")
+    readings = re.findall(r"^AEGIS_OFFSET \[([\w-]+) (\d+)\] (\d+)/(\d+) height=(\d+)\s*$", log, re.M)
+    check(len(readings) == log.count("AEGIS_OFFSET [") == sum(int(n) for _, _, n in sweeps),
+          f"{device} missing or extra scroll geometry")
+    by_area = {}
+    for screen, index, y, end, height in readings:
+        by_area.setdefault((screen, int(index)), []).append((int(y), int(end), int(height)))
+    for screen, area, count in sweeps:
+        samples = by_area.get((screen, int(area) - 1), [])
+        check(len(samples) == int(count), f"{device} wrong sample count on {screen}")
+        check(samples[0][0] <= 2 and samples[-1][1] - samples[-1][0] <= 2,
+              f"{device} scroll extremes not covered on {screen}")
+        for i, (y, end, height) in enumerate(samples):
+            check(height > 80 and y <= end, f"{device} invalid geometry on {screen}")
+            if i:
+                previous = samples[i-1]
+                check(2 < y - previous[0] <= 0.85 * min(height, previous[2]),
+                      f"{device} stalled or non-overlapping positions on {screen}")
 
 
 def manifest(folder):
@@ -134,6 +162,12 @@ def validate(folder, commit, kind):
         swift_count(read("engine.log"))
         check("** TEST BUILD SUCCEEDED **" in read("ios-build.log") or "** BUILD SUCCEEDED **" in read("ios-build.log"),
               "Missing iOS build confirmation")
+        segmented = any("AEGIS_SEGMENT [" in read(device + ".log") for device in DEVICES)
+        if segmented or "segments" in record or (folder / "segments").exists():
+            from apple_collect import verify_parts
+            from apple_plan import ALL, parts
+            check(segmented and record.get("segments") == list(parts(ALL, [])), "Incomplete segmented Apple record")
+            verify_parts(folder, parts(ALL, []), commit, record["run"], record["attempt"], "xcode-27")
         for device in DEVICES:
             ui_passed(read(device + ".log"), device)
             audit_passed(read(device + ".log"), device)

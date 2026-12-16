@@ -1,6 +1,6 @@
 # Accessibility evidence and review plan
 
-**The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The historical captures predate the new protection screens. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
+**The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
 ## Recovered Apple evidence
 
@@ -10,15 +10,40 @@
 | [51f7f5e on Xcode 27.2](https://github.com/Vlastimir0500/aegis/actions/runs/49346793656) | The iOS test build and a single independent story test on iPhone passed | The Mac count assertion failed. An iPad snapshot timed out. The filter excluded audits |
 | [1733fcd on Xcode 27.2](https://github.com/Vlastimir0500/aegis/actions/runs/49440641797) | All 102 engine tests and the iOS test build passed. Nine Mac interaction tests passed, including both story outcomes. The artifact contains 27 named Mac screenshots | The first Mac audit found an undescribed element on Home. The iPhone 17 log ends during the suite after multiple failures. This artifact has no iPad result |
 
-The last iPhone log contains **426 clipping reports, 120 contrast failures and 80 near misses** from Apple’s audit. A single finding can appear many times as the test scrolls. These figures count log entries. They do not establish the number of distinct defects. Contrast reports include the payment review, bill review and video call, plus the story cues and independence page. Keep every report open until a clean rerun and visual review.
+The iPhone log from 1733fcd contains **426 clipping reports, 120 contrast failures and 80 near misses** from Apple’s audit. A single finding can appear many times as the test scrolls. These figures count log entries. They do not establish the number of distinct defects. Contrast reports include the payment review, bill review and video call, plus the story cues and independence page. Keep every report open until a clean rerun and visual review.
 
 Fourteen scroll scans reached the 40-move guard. Some repeated the same visible words at identical coordinates. A message audit timed out with code `-56` and the stopped-video test could not find its summary heading. Both failures need reproduction. The old Mac log mentions a group before reporting the missing description but does not identify its exact source.
+
+## Findings from run 49537135926
+
+[Run 49537135926](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) tested `4689ae8` on Xcode 27.2, macOS 27.0.1 and iOS simulator runtime 27.2. GitHub preserved [artifact 16885939300](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926/artifacts/16885939300) after the 110-minute job was cancelled. Its SHA-256 is `309439c0066ebadd8823ff71288ea5f644555ceba81dc8cc8c92a88b5a58f44a`. The archive contains 66 files. All 128 engine tests and the simulator build passed. There is no successful native record.
+
+| Target | Passed | Failed | Interrupted | Audit starts | Completed checkpoints | Images |
+|---|---:|---:|---:|---:|---:|---:|
+| Mac | 7 | 4 | 0 | 1 | 0 | 17 |
+| iPhone 17 | 12 | 8 | 0 | 268 | 11 | 42 |
+| iPad Air 11-inch M4 | 2 | 3 | 1 | 106 | 24 | 0 |
+
+Counts use named XCTest cases across every launch. The iPad suite stopped in the payment audit. Unstarted methods contribute nothing. Repeated audit starts count separate attempts at a position.
+
+| Evidence | Diagnosis and change to verify |
+|---|---|
+| Mac Home, group at (22,31) with size 980×674 | The unnamed group spans the window. Navigation now exposes an explicitly named group with children. Confirm the actual accessibility tree. Both reported Home captions now use full-strength ink. |
+| Mac scroll view at (22,83), 980×622, followed by an empty intersection | The Mac application frame was unsuitable as a clipping rectangle. Use the window bounds. The story was below the viewport at both failed clicks. Require the control center inside its own region before tapping. |
+| iPhone six scroll limits, 1,984.6 case-seconds | Comparing accessible descendants before and after one drag did not prove progress across audits. Measure the view’s own offset and range across successive audited positions. A repeated or skipped interval fails. |
+| Recovery chooser still visible after the landscape tap | Prove orientation before navigation and require the recovery progress control before auditing. Capture the full iOS screen so rotation is visible. |
+| Dark Home identifier absent | The old test changed appearance before terminating the previous process. Switch after launch and require the new SwiftUI heading. The old run did not reach a dark screen audit. |
+| Both mobile no-cue audits timed out with code -56 | The capture showed enlarged input controls including a blank paste control. The exact OS timeout cause is unknown. Results now occupy their own page state with explicit Edit and Clear. Retest both entry and results. |
+| iPad two marked-message reports and 38 reports on the same code cue at the same coordinates | The marked text now keeps opaque ink, uses underline and adds emphasis to the selected wording. The cue heading has an explicit foreground and heavier weight. The count does not prove 40 distinct defects. All reports remain open until a clean audit. |
+| iPad first launch failed after 477.574 seconds | XCTest timed out before any control interaction. The workflow now waits for simulator boot, isolates device jobs and preserves individual logs. No evidence establishes a specific hardware bottleneck. |
 
 ## Layout changes awaiting native verification
 
 The guide uses two lines when its status and step count do not fit in one. Payment details stack from Extra Large. Launcher choices and guidance buttons stack from Extra Extra Large. Text in shared action buttons, the practice phone header and the outcome heading has room to wrap.
 
 Stop or Skip stays outside the scrolling phone on ordinary portrait layouts. It sits below guidance in split layouts and below combined scrolling at large text sizes. Very short windows retain an inline button so the scrolling content has room. Test both layouts with a wrapped button title, immediately after Begin, after help and after an incorrect choice. A moving button is one plausible cause of the older missing heading. A clean Apple retest is still required.
+
+The concern meter distinguishes filled steps from outlined empty steps. Static calculations for the three tint and background pairs in all four appearances gave at least 4.5:1 for the outline. The previous translucent fill gave approximately 1.4:1 to 2.1:1 using sRGB channel blending. Confirm every concern level on the device, including its spoken value and a wrapped heading at the largest text size.
 
 ## What to retest
 
@@ -48,9 +73,9 @@ The largest-text test checks that SwiftUI received accessibility size 5 and comp
 
 The tests request [Apple’s full accessibility audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) and return `false` for every reported issue. Findings without elements, near misses and edge findings remain failures. The handler records a description and the element type, identifier, label and frame when available. Inspect both logs and captures.
 
-On iOS and Mac the test audits the opening viewport and seeks the top of each exposed scroll view. It audits again after each half-height drag on iOS or scroll of up to 160 pixels on Mac. It compares visible text and controls by type, name or identifier and vertical position. It allows two points of jitter and ignores ordering changes and moving scroll indicators when deciding whether content moved. This affects navigation only. It never filters audit results. A missing or unobservable area or reaching the movement limit fails the test. Each screen needs a completion receipt and a count of positions for every area. The release gate rejects missing, repeated or incomplete counts. A thrown audit error preserves the screen name, position and a diagnostic capture. A gesture that does not move content can still resemble the end of a page. Manual inspection must verify the bottom and nested regions.
+The opening viewport receives the full audit. During UI tests the SwiftUI scroll views publish rounded vertical offsets and ranges through automation identifiers. These identifiers carry no message text and have no spoken value. Each exposed scroll area must reach the top and bottom with overlapping samples. Two points allow for rounding. An unreadable or stalled view, a skipped interval, an interrupted audit, 40 positions without reaching the bottom or exceeding the gesture budget fails the sweep. The tests preserve the first failure and capture diagnostics. The portable geometry regression covers the Mac frame failure, offscreen controls, repeated offsets, missing geometry and gaps. It cannot verify the SwiftUI geometry callbacks on Apple hardware.
 
-## Device review still required
+## Device review still required## Device review still required
 
 1. Run every rehearsal on iPhone and iPad at default and maximum text, portrait and landscape, light and dark. Include Increase Contrast, Reduce Motion, compact iPad widths, a hardware keyboard and narrow Mac windows. Inspect each scroll edge and both columns. Look for clipping, overlap, low contrast, obscured focus and controls reachable only by swiping.
 2. Try all four assistance levels, the quiet offer, repeated help, narration on and off, the three button heights of 60, 76 and 92 points, and a declined size suggestion. Check actual width and height, including navigation, keypad, small icons, disabled controls and the pressed state. Try similar names, an incorrect amount, erase, correction, stopping and resuming. A pointer must never cover words or intercept taps.

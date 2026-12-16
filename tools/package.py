@@ -6,6 +6,7 @@ import sys
 import tempfile
 import zipfile
 from evidence import ROOT, check, git, validate
+from verify_archive import verify
 
 CODE = ("AEGIS.xcodeproj", "AEGIS", "AEGISUITests")
 DOCS = ("docs/THIRD_PARTY_CREDITS.md", "docs/AI_USE.md")
@@ -17,7 +18,9 @@ def build(portable, native):
     check(not git("status", "--porcelain", "--untracked-files=all"), "Commit all changes first")
     for kind, directory in (("portable", portable), ("native", native)):
         check((directory / "record.json").is_file(), f"Missing {kind} record for {commit}")
-        validate(directory, commit, kind)
+        record = validate(directory, commit, kind)
+        if kind == "portable":
+            check(record.get("corpora") is True, "Run the local historical message replay before packaging")
     files = git("ls-tree", "-r", "--name-only", commit, "--", *CODE, *DOCS).splitlines()
     for path in (*DOCS, "AEGIS.xcodeproj/project.pbxproj", "AEGIS.xcodeproj/xcshareddata/xcschemes/AEGIS.xcscheme",
                  "AEGIS/App/AEGISApp.swift", "AEGISUITests/AEGISUITests.swift"):
@@ -34,7 +37,10 @@ def build(portable, native):
                   "Archive membership differs from verified files")
         check(staged.stat().st_size <= LIMIT, "Over the 500 MB limit")
         check(git("rev-parse", "HEAD") == commit and not git("status", "--porcelain"), "Checkout changed during packaging")
+        digest = verify(staged, commit)
+        check(git("rev-parse", "HEAD") == commit, "Revision changed during independent validation")
         staged.replace(target)
+        print("Verified against committed Git blobs. SHA-256", digest)
     print(f"Technical archive {target} for {commit}. Eligibility must be assessed separately.")
 
 

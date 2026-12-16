@@ -79,9 +79,11 @@ final class RehearsalModel {
             confirmations += 1
             voice.stop()
         case .tryAgain(let text):
+            let repeated = note == text
             note = text
             corrections += 1
-            say(text)
+            // A new correction receives focus. Repeat an unchanged one explicitly.
+            if !voiceOverIsRunning || repeated { say(text) }
         case .ignored:
             break
         }

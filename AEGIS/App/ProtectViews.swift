@@ -41,7 +41,9 @@ struct ConcernMeter: View {
         HStack(spacing: 6) {
             ForEach(0..<3, id: \.self) { i in
                 Capsule()
-                    .fill(i < shown ? concern.tint : Color.line.opacity(0.35))
+                    // A solid outline keeps the empty steps visible in both appearances.
+                    .fill(i < shown ? concern.tint : concern.soft)
+                    .overlay { Capsule().strokeBorder(concern.tint, lineWidth: 2) }
                     .frame(height: 12)
                     .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.35).delay(Double(i) * 0.12), value: shown)
             }
@@ -58,11 +60,15 @@ struct ConcernHeader: View {
     var concern: Concern
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var headingFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            let heading = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            heading {
                 Image(systemName: concern.symbol)
                     .font(.title.weight(.semibold))
                     .foregroundStyle(concern.tint)
@@ -116,6 +122,8 @@ struct MarkedMessage: View {
             }
             Text(marked)
                 .font(.title3)
+                .foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.disabled)
                 .allowsHitTesting(false)
                 .padding(16)
@@ -136,12 +144,18 @@ struct MarkedMessage: View {
         }
         let shown = full[start...].prefix(1_200)
         var a = AttributedString(String(shown))
+        a.foregroundColor = Color.ink
         let quotes = assessment.cues.map { ($0.quote, $0.kind == selected) } + assessment.links.map { ($0.original, selected == .link) }
         for (quote, isSelected) in quotes where !quote.isEmpty {
             guard let r = a.range(of: quote, options: .caseInsensitive) else { continue }
-            a[r].backgroundColor = isSelected ? assessment.concern.tint : assessment.concern.soft
-            a[r].foregroundColor = isSelected ? Color.paper : Color.ink
+            // Keep the same opaque, high-contrast ink across runs, even when
+            // two cues overlap. Underlining preserves the cue without color.
+            a[r].foregroundColor = Color.ink
             a[r].underlineStyle = Text.LineStyle.single
+            if isSelected {
+                a[r].backgroundColor = assessment.concern.soft
+                a[r].inlinePresentationIntent = .stronglyEmphasized
+            }
         }
         if start > full.startIndex { a = AttributedString("… ") + a }
         if shown.endIndex < full.endIndex { a.append(AttributedString(" …")) }
@@ -164,14 +178,18 @@ struct SignCards: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(cue.kind.title).font(.title3.weight(.semibold))
+                            Text(cue.kind.title).font(.title3.bold())
+                                .foregroundStyle(Color.ink)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             Image(systemName: isOn ? "highlighter" : "hand.tap")
                                 .foregroundStyle(Color.aegis)
                                 .accessibilityHidden(true)
                         }
-                        Text(verbatim: "“\(cue.quote)”").font(.body).foregroundStyle(Color.quietInk)
+                        Text(verbatim: "“\(cue.quote)”").font(.body).foregroundStyle(Color.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(cue.kind.explanation).font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(Color.ink)
@@ -183,7 +201,7 @@ struct SignCards: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
-                .accessibilityHint("Marks these words in the message")
+                .accessibilityHint(isOn ? "Removes the emphasis from these words" : "Emphasizes these words in the message")
                 .accessibilityIdentifier("cue-\(cue.kind.rawValue)")
             }
         }
@@ -657,7 +675,8 @@ struct ProtectionSetupView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isDone ? .isSelected : [])
-                .accessibilityHint(isDone ? "Marked done" : "Marks this as done")
+                .accessibilityValue(isDone ? "Reviewed" : "Not reviewed")
+                .accessibilityHint(isDone ? "Removes the review mark. Your iPhone settings stay the same." : "Marks this guidance as reviewed. Your iPhone settings stay the same.")
                 .accessibilityIdentifier("setting-\(s.id)")
             }
             Text("Setting names can differ slightly between iOS versions. None of these settings can catch every unwanted message or call.")

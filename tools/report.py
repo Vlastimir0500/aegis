@@ -7,6 +7,8 @@ Without it, the report says plainly that Apple verification is incomplete, and
 any pictures come from the named older diagnostic run, labelled as such.
 """
 import argparse
+import hashlib
+import zipfile
 import json
 from pathlib import Path
 from reportlab.lib.colors import HexColor as color
@@ -14,10 +16,10 @@ from reportlab.lib.utils import simpleSplit, ImageReader
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics as metrics
 from reportlab.pdfbase.ttfonts import TTFont
-from evidence import ROOT, check, git, manifest, validate, swift_count
+from evidence import ROOT, check, git, validate, swift_count
 
 TEAL, DARK, GRAY, LIGHT, RUST, SOFT = "#075F62", "#152731", "#425864", "#DBEBE7", "#973E22", "#ECF4F1"
-DIAG = "51f7f5eb6b4baac57919164ea4e94160dcf6533e"
+DIAG = "309439c0066ebadd8823ff71288ea5f644555ceba81dc8cc8c92a88b5a58f44a"
 URL = "https://github.com/Vlastimir0500/aegis/actions/runs/"
 W, H = 595, 842
 PAGES = 7
@@ -48,8 +50,14 @@ def render(portable, native, diagnostic, output):
         shots = native
     else:
         check(diagnostic is not None, "Give --native for this commit, or --diagnostic for labelled older pictures")
-        record = json.loads((diagnostic / "record.json").read_text(encoding="utf8"))
-        check(record["commit"] == DIAG and record["files"] == manifest(diagnostic), "Wrong diagnostic evidence")
+        archive = diagnostic.with_suffix(".zip")
+        check(hashlib.sha256(archive.read_bytes()).hexdigest() == DIAG, "Unexpected diagnostic ZIP")
+        with zipfile.ZipFile(archive) as z:
+            for member in z.namelist():
+                if not member.endswith("/"):
+                    check((diagnostic / member).read_bytes() == z.read(member), "Diagnostic files changed")
+            check({p.relative_to(diagnostic).as_posix() for p in diagnostic.rglob("*") if p.is_file()} ==
+                  {n for n in z.namelist() if not n.endswith("/")}, "Unexpected extra diagnostic file")
         shots = diagnostic
     data = json.loads((portable / "benchmark.json").read_text(encoding="utf8"))
     guard = json.loads((portable / "protection.json").read_text(encoding="utf8"))
@@ -123,13 +131,13 @@ def render(portable, native, diagnostic, output):
     # 1. Purpose and status
     header(1, "Check before you act", "01    /    SUMMARY")
     para(134, "A parcel message asks for a small fee. How can you check it without following the link? AEGIS shows older iPhone users the words to question, offers recovery steps and lets them practice a separate way to check. Help fades as they succeed on their own.", size=13, step=19)
-    cover = find("iphone", "33-check-link") if verified else find("iphone", "02-story-message")
+    cover = find("iphone", "33-check-link") if verified else find("iphone", "01-home")
     if cover:
         picture(cover, 45, 236, 186, 404)
     label(260, 260, "APPLE VERIFICATION COMPLETE" if verified else "APPLE VERIFICATION INCOMPLETE", 12, "bold", TEAL if verified else RUST)
-    para(290, ("Every native gate passed for this commit: engine, Mac, iOS build, iPhone and iPad, including the accessibility audits."
+    para(290, ("The engine, Mac, iOS build, iPhone and iPad checks passed for this commit, including accessibility audits."
                if verified else
-               "This commit has not passed the native Apple gates. Portable checks passed. The picture comes from the older commit 51f7f5e."),
+               "Local verification passed. The new revision still needs Apple tests. This iPhone capture is from 4689ae8."),
          260, 280, 11.5, 16)
     stats = [(str(count), "Swift tests passed"),
              (f"{100 * held[2] / held[1]:.1f}%", "of reserved phishing texts raised at least one clue"),
@@ -152,7 +160,9 @@ def render(portable, native, diagnostic, output):
             ("Stop and check first", "#A3241C", 3, "score 6 or more")]):
         y = 222 + 30 * j
         for k in range(3):
-            rect(45 + k * 22, y - 9, 18, 7, ink if k < segs else LIGHT, 3)
+            rect(45 + k * 22, y - 9, 18, 7, ink, 3)
+            if k >= segs:
+                rect(46.5 + k * 22, y - 7.5, 15, 4, "#FFFFFF", 2)
         label(125, y, name, 11.5, "bold", ink)
         label(300, y, rule, 10.5, "regular", GRAY)
     para(362, "Hurry, a link, a callback, impersonation or a prize each add 1. Money, secrecy and threats add 2 each. A request for credentials or remote access adds 3. Only the strongest address clue adds points, either 1 or 3. Repetitions never add points.", size=11.2, step=15.5)
@@ -171,8 +181,8 @@ def render(portable, native, diagnostic, output):
         para(132, "Captured by XCTest on the iPhone simulator for this commit. A message with a borrowed parcel-company name in its link, the marked words, and first-aid steps.")
         names = [("33-check-link", "01   Concern and link"), ("34-marked-words", "02   Marked words"), ("35-recovery-steps", "03   First aid")]
     else:
-        para(132, "No native screenshot exists yet for this commit. These come from commit 51f7f5e, before the protection features, and show the practice story.")
-        names = [("02-story-message", "01   The message"), ("04-phone-1", "02   First phone"), ("06-finale", "03   Help stepped back")]
+        para(132, "XCTest captured these screens on iPhone 17 in run 49537135926 at 4689ae8. They show the earlier interface. The new layout still needs native verification.")
+        names = [("33-check-link", "01   Address clues"), ("34-marked-words", "02   Selected wording"), ("35-recovery-steps", "03   Recovery checklist")]
     for j, (name, caption) in enumerate(names):
         x = 45 + j * 171
         path = find("iphone", name)
@@ -252,16 +262,16 @@ def render(portable, native, diagnostic, output):
     label(45, 769, "Commit   " + sha, 9, "regular", GRAY)
     pdf.showPage()
     header(7, "Apple testing and open questions", "07    /    AUDITS")
-    section(144, "What happened on the earlier builds")
-    para(169, "The first diagnostic on 51f7f5e selected one story test per device. The iPhone finished in 260.5 seconds. Mac failed a step count assertion. iPad timed out waiting for the app. These timings include automation and simulator delays.", size=11.5, step=16)
-    link(45, 235, "14 December 2026   /   Story diagnostic 49346793656", URL + "49346793656")
-    para(272, "The next Xcode 27.2 job on 1733fcd ran all 102 engine tests successfully and built for iOS. Nine Mac interactions passed. The Home audit reported an element with no description. Four iPhone audits failed. Cancellation interrupted a fifth and prevented iPad testing.", size=11.5, step=16)
-    link(45, 357, "15 December 2026   /   Cancelled run 49440641797", URL + "49440641797")
-    section(399, "How to read the audit log")
-    para(424, "The iPhone reported 426 instances of clipping, 120 contrast failures and 80 near misses. Scrolling repeatedly exposed the same content, so these totals cannot identify the number of distinct defects. The checker now compares the positions of content and records audit results by screen.", size=11.5, step=16)
-    section(527, "Required evidence on the protection branch")
-    para(552, "The plan requires 60 named audit checkpoints on each mobile family and six on Mac. It includes maximum text, dark appearance, landscape and protected contact review. The cases sample combinations. A person still needs to try VoiceOver, motion, reach and the three-minute sequence on real devices.", size=11.5, step=16)
-    note(670, "Release decision", "The native evidence supplied for this revision passed the automated checks. Authorship and real-device validation remain separate." if verified else "Hold the release ZIP. The gallery contains 49 historical screenshots from the two runs above. Neither the browser preview nor those images establish how the new screens behave on Apple hardware.", 94, TEAL if verified else RUST)
+    section(144, "Run 49537135926 on the published branch")
+    para(169, "Xcode 27.2 passed 128 Swift tests and built the iOS tests for 4689ae8. The job reached its 110-minute limit during iPad testing. Its 59 images and seven diagnostic files match the archive published by GitHub.", size=11.5, step=16)
+    link(45, 235, "15 December 2026   /   Open the original Apple run", URL + "49537135926")
+    section(273, "What failed")
+    para(299, "Mac passed 7 of 11 tests. XCTest used an empty application frame and clicked a story button below the window. Home also had an unnamed group and two contrast findings. On iPhone, 12 of 20 passed. Six scroll limits consumed 33 minutes. The dark appearance check never reached its audit.", size=11.5, step=16)
+    para(393, "On iPad, two tests passed, three failed and a sixth was interrupted. The first launch timed out. Thirty-eight of 40 contrast reports named the same cue at the same position. The other two named the marked message.", size=11.5, step=16)
+    section(475, "What the retest must establish")
+    para(501, "Each device now starts with focused regressions. Remaining interactions and accessibility checks run separately. A scroll sweep must reach both ends with overlapping views. An interruption or a repeated position cannot earn a pass.", size=11.5, step=16)
+    para(587, "Confirm the corrected controls, VoiceOver order, maximum text, contrast, rotation and spoken guidance on Apple hardware. Measure the three-minute demonstration with a person.", size=11.5, step=16)
+    note(670, "Release decision", "This revision passed the required automated evidence checks. Authorship and real-device review remain separate." if verified else "Withhold the release ZIP. All 108 gallery images come from older commits. The current revision needs matching native tests, screenshots and accessibility evidence.", 94, TEAL if verified else RUST)
     pdf.showPage()
     pdf.save()
 

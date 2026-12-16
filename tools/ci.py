@@ -9,9 +9,9 @@ import tempfile
 import time
 from urllib.parse import quote
 from evidence import ROOT, DEVICES, check, git, manifest, names, validate
+from apple_plan import ALL, RUNNERS, parts
 
 REPO = "Vlastimir0500/aegis"
-RUNNERS = ("xcode-27", "macos-26", "macos-26-intel")
 
 
 def gh(*args):
@@ -91,9 +91,18 @@ def title_pending(run, sha, title):
 
 def status(run):
     jobs = api(f"actions/runs/{run['id']}/jobs")["jobs"]
-    if len(jobs) != 1:
-        return "undetermined"
-    job = jobs[0]
+    failed = [job for job in jobs if job["conclusion"] not in ("success", "skipped")]
+    # Qualification deliberately fails whenever an upstream check fails.
+    # Classify the root failures and include qualification if it failed alone.
+    causes = [job for job in failed if job.get("name") != "Release qualification and diagnostics"]
+    reasons = [job_status(job) for job in causes or failed]
+    if reasons and set(reasons) == {"allocation"}:
+        return "allocation"
+    return next((r for r in reasons if r != "allocation"), "undetermined")
+
+
+def job_status(job):
+    print("Job:", job.get("name", job["id"]), job["conclusion"])
     try:
         notes = "\n".join(a["message"] for a in api(f"check-runs/{job['id']}/annotations"))
     except subprocess.CalledProcessError:
@@ -113,8 +122,8 @@ def status(run):
     return classify(job, notes, log)
 
 
-def download(run, kind):
-    name = f"{kind}-{run['head_sha']}-{run['run_attempt']}"
+def download(run, kind, *, name=None):
+    name = name or f"{kind}-{run['head_sha']}-{run['run_attempt']}"
     folder = ROOT / "build" / "evidence" / str(run["id"]) / name
     if (folder / "record.json").exists():
         record = json.loads((folder / "record.json").read_text(encoding="utf8"))
@@ -134,7 +143,14 @@ def recover(run, kind):
     name = f"{kind}-{run['head_sha']}-{run['run_attempt']}"
     artifacts = api(f"actions/runs/{run['id']}/artifacts")["artifacts"]
     if not any(a["name"] == name and not a["expired"] for a in artifacts):
-        print("No current artifact for this attempt.")
+        prefix = f"native-{run['head_sha']}-{run['run_attempt']}-"
+        raw = [a["name"] for a in artifacts if not a["expired"] and a["name"].startswith(prefix)
+               and a["name"][len(prefix):] in parts(ALL, [])] if kind == "apple" else []
+        if not raw:
+            print("No current artifact for this attempt.")
+        for item in raw:
+            path = download(run, kind, name=item)
+            print(item, "failed", failed_cases(path), "interrupted", affected_cases(path, interrupted=True))
         return
     folder = download(run, kind)
     if kind == "apple":
@@ -142,14 +158,25 @@ def recover(run, kind):
         print("Interrupted methods:", affected_cases(folder, interrupted=True))
 
 
-def watch(sha, workflow, platforms, tests, runner, attempts, branch):
+def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch=False):
     apple = workflow == "verify.yml"
     title = f"Verify {runner} | {' '.join(platforms)} | {' '.join(tests) or 'all'}" if apple else "Portable"
     if apple:
-        for d in set(platforms) & set(DEVICES):
-            check(set(tests) <= set(names(d)), f"Unsupported tests for {d}")
-        check(not tests or set(platforms) & set(DEVICES), "A named test requires a UI device")
-    runs = api(f"actions/workflows/{workflow}/runs?head_sha={sha}&per_page=100")["workflow_runs"]
+        parts(platforms, tests)
+    endpoint = f"actions/workflows/{workflow}/runs?head_sha={sha}&per_page=100"
+    runs = api(endpoint)["workflow_runs"]
+    # A dev push triggers the full run. Never dispatch a duplicate during GitHub's indexing delay.
+    auto = apple and branch == "dev" and tuple(platforms) == ALL and not tests and runner == RUNNERS[0]
+    if auto and not dispatch and not any(matches(r, sha, title) for r in runs):
+        require_remote(branch, sha)
+        print("Waiting for the dev push workflow", sha, flush=True)
+        for _ in range(12):
+            time.sleep(5)
+            runs = api(endpoint)["workflow_runs"]
+            if any(matches(r, sha, title) for r in runs):
+                break
+        else:
+            raise ValueError("No matching push run yet. Inspect Actions before using --dispatch.")
     active = [r for r in runs if r["status"] != "completed"]
     same = next((r for r in runs if matches(r, sha, title)), None)
     check(not active or (same and same in active), "Another verification is active for this commit")
@@ -171,7 +198,7 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch):
             same = next((r for r in runs if matches(r, sha, title)), None)
             check(same, "Cannot identify dispatch. Check Actions before retrying.")
         run_id = int(match[1]) if match else same["id"]
-    deadline = time.monotonic() + 180 * 60
+    deadline = time.monotonic() + 240 * 60
     last = None
     pending_attempt = 1
     while time.monotonic() < deadline:
@@ -193,7 +220,10 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch):
         if run["conclusion"] == "success":
             folder = download(run, "apple" if apple else "portable")
             if not apple or (not tests and runner == "xcode-27" and set(platforms) == {"engine", *DEVICES}):
-                validate(folder, sha, "native" if apple else "portable")
+                receipt = validate(folder, sha, "native" if apple else "portable")
+                if apple and "segments" in receipt:
+                    check((receipt["run"], receipt["attempt"]) == (str(run_id), str(run["run_attempt"])),
+                          "Native download does not match the requested run and attempt")
             else:
                 print("Diagnostic only. Cannot package this run.")
             return
@@ -205,10 +235,12 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch):
             require_remote(branch, sha)
             current = api(f"actions/runs/{run_id}")
             if current["run_attempt"] == attempt and current["status"] == "completed":
-                gh("run", "rerun", run_id, "--repo", REPO, "--failed")
+                # A new attempt cannot borrow successful native jobs from an earlier one.
+                # Retry only a confirmed allocation failure, never a failed test.
+                gh("run", "rerun", run_id, "--repo", REPO)
             pending_attempt = attempt + 1
             continue
-        if reason not in ("allocation", "skipped"):
+        if reason != "skipped":
             recover(run, "apple" if apple else "portable")
         raise ValueError(f"{reason} on attempt {attempt}. No automatic application rerun.")
     raise TimeoutError(f"Watcher expired. Check run {run_id} before dispatching again.")
@@ -218,6 +250,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", help="Published branch to verify. Defaults to the current branch.")
     parser.add_argument("--portable", action="store_true")
+    parser.add_argument("--dispatch", action="store_true",
+                        help="Allow manual dispatch if no matching dev push run exists")
     parser.add_argument("--platforms", nargs="+", choices=["engine", *DEVICES], default=["engine", *DEVICES])
     parser.add_argument("--tests", nargs="+", default=[])
     parser.add_argument("--failed-from", type=Path, help="Previous evidence folder, to rerun only failed UI methods on the new commit")
@@ -236,7 +270,7 @@ def main():
         for tests, devices in groups.items():
             watch(sha, "verify.yml", devices, tests, args.runner, args.attempts, branch)
     else:
-        watch(sha, "portable.yml" if args.portable else "verify.yml", args.platforms, args.tests, args.runner, args.attempts, branch)
+        watch(sha, "portable.yml" if args.portable else "verify.yml", args.platforms, args.tests, args.runner, args.attempts, branch, dispatch=args.dispatch)
 
 
 if __name__ == "__main__":

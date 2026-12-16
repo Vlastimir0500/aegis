@@ -30,7 +30,18 @@ def devices(payload, sdk, requested):
     return max(available, key=lambda item: item[0])[1:]
 
 
-def run(platforms, tests):
+def boot(udid, log):
+    # Wait for the simulator OS, so XCTest's launch timeout measures the app.
+    with log.open("wb") as f:
+        try:
+            command = ["xcrun", "simctl", "bootstatus", udid, "-b"]
+            code = subprocess.call(command, stdout=f, stderr=subprocess.STDOUT, timeout=240)
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("Simulator failed to boot in 240 seconds") from exc
+    check(code == 0, "Simulator failed to boot. See boot.log")
+
+
+def run(platforms, tests, *, segment=None):
     os.chdir(ROOT)
     valid = {"engine", *DEVICES}
     check(platforms and set(platforms) <= valid and len(set(platforms)) == len(platforms), "Invalid platforms")
@@ -43,6 +54,8 @@ def run(platforms, tests):
     start = git("rev-parse", "HEAD")
     dirty = bool(git("status", "--porcelain"))
     check(not expected or start == expected, "Unexpected revision")
+    if segment:
+        check(not dirty, "Modified native job checkout")
     out = ROOT / "out"
     if out.exists() and any(out.iterdir()):
         # Never merge with an earlier run or discard existing evidence.
@@ -53,9 +66,15 @@ def run(platforms, tests):
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     result = Path(tempfile.mkdtemp(prefix="results-", dir=build))
+    if segment:
+        (build / "active-result").write_text(str(result), encoding="utf8")
     project = ["xcodebuild", "-project", "AEGIS.xcodeproj", "-scheme", "AEGIS", "-derivedDataPath", "build/derived"]
     only = ["-only-testing:AEGISUITests/AEGISUITests/" + test for test in tests]
     results = {}
+    origin = {}
+    if segment:
+        origin = dict(segment=segment, run=os.environ["GITHUB_RUN_ID"], attempt=os.environ["GITHUB_RUN_ATTEMPT"],
+                      check_run=os.environ["CHECK_RUN_ID"], runner=os.environ["RUNNER_LABEL"])
     def read(*command):
         return subprocess.check_output(command, text=True).strip()
     def gate(name, command, verify=None):
@@ -97,6 +116,8 @@ def run(platforms, tests):
         (out / "versions.txt").write_text(versions + "\n", encoding="utf8")
         if os.getenv("RUNNER_LABEL", "xcode-27") == "xcode-27":
             check(version.startswith("Xcode 27"), "Unexpected Apple toolchain")
+        if segment and os.environ["RUNNER_LABEL"] == "xcode-27":
+            check(version.splitlines()[0] == "Xcode 27.2", "Unexpected Apple toolchain, expected Xcode 27.2")
         if "engine" in platforms:
             gate("engine", ["swift", "test", "-Xswiftc", "-strict-concurrency=complete", "-Xswiftc", "-warnings-as-errors"], swift_count)
         ios = [d for d in selected if d != "mac"]
@@ -112,6 +133,8 @@ def run(platforms, tests):
             if gate("ios-build", project + ["-destination", ids[ios[0]], "CODE_SIGNING_ALLOWED=NO", "build-for-testing"]):
                 for d in ios:
                     try:
+                        if chosen[d]["state"] == "Shutdown":
+                            boot(chosen[d]["udid"], out / (d + "-boot.log"))
                         suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO")
                     finally:
                         # Release an idle simulator on disposable CI hosts before the next family.
@@ -123,7 +146,7 @@ def run(platforms, tests):
                                 subprocess.run(["xcrun", "simctl", "shutdown", udid], check=True)
     finally:
         check(git("rev-parse", "HEAD") == start, "Revision changed during verification")
-        save(out, results, tests=tests, platforms=platforms, started_dirty=dirty)
+        save(out, results, tests=tests, platforms=platforms, started_dirty=dirty, **origin)
     required = set(platforms) | ({"ios-build"} if ios else set())
     check(results == dict.fromkeys(required, "passed"), f"Native results {results}")
     if not tests and required == set(NATIVE) and version.startswith("Xcode 27"):
@@ -133,4 +156,20 @@ def run(platforms, tests):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1].split(), sys.argv[2].split() if len(sys.argv) > 2 else [])
+    if sys.argv[1] == "--segment":
+        from apple_plan import inputs
+        segment = os.environ["SEGMENT"]
+        plan = inputs()[3]
+        check(segment in plan, "Segment is outside the selected scope")
+        run([segment.split("-")[-1]], plan[segment], segment=segment)
+    elif sys.argv[1] == "--salvage":
+        # A step deadline may arrive before xcodebuild closes its result.
+        # Attempt attachment export once, never write a success receipt here.
+        active = ROOT / "build/active-result"
+        if active.exists() and not (ROOT / "out/record.json").exists():
+            folder = Path(active.read_text(encoding="utf8"))
+            for device in DEVICES:
+                if (folder / (device + ".xcresult")).exists():
+                    subprocess.run([sys.executable, "tools/export_photos.py", device, str(folder)], check=True)
+    else:
+        run(sys.argv[1].split(), sys.argv[2].split() if len(sys.argv) > 2 else [])

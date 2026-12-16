@@ -61,3 +61,9 @@ At the owner’s request, Codex continued Claude Code’s existing development b
 The app contains no generative AI and makes no network requests. Its adaptive engine is a small probability model, described in `MATHEMATICAL_FOUNDATIONS.md`.
 
 Codex subsequently revised the Stop and Skip layout, payment facts, guidance and large-text controls, separated pre-help and demonstrated launcher audits, added scroll evidence checks and diagnostic captures, and prepared the Windows handoff to GitHub Actions. These changes were AI-authored. The source describes intended coverage, and no unaudited Apple result counts as a pass.
+
+Codex revised the concern meter outline and large-text heading, clarified the reversible settings guide action for VoiceOver, added a selection regression test and checked the static contrast of the twelve palette combinations.
+
+## Native repair work following run 49537135926
+
+OpenAI Codex inspected the GitHub job, individual XCTest logs and 59 captures, revised the Home and message flows, changed correction focus and scroll targeting, and added geometry regressions. Codex also implemented the split Apple workflow, evidence aggregation, archive verification, screenshot indexing and report updates. These are substantive AI contributions. The owner provided direction and used their own authenticated Windows session for the previous push. No claim of independent student authorship or contest eligibility follows from passing engineering checks.

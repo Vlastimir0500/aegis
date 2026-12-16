@@ -1,0 +1,137 @@
+"""Unit tests for the verification controller. No fixture is a release artifact."""
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import apple_collect
+from apple_plan import ALL, parts
+import ci
+import evidence
+import native
+
+
+def batch_log(methods):
+    cases = [f"Test Case '-[AEGISUITests.AEGISUITests {method}]' passed (1 second)." for method in methods]
+    return "\n".join(cases + [f"Executed {len(methods)} tests, with 0 failures\n"])
+
+
+class PipelineTests(unittest.TestCase):
+    def test_focus_and_remaining_jobs_are_complete_and_disjoint(self):
+        jobs = parts(ALL, [])
+        self.assertEqual(apple_collect.required_jobs(jobs, True), {
+            "plan", "portable", "engine", "regression", "interaction", "accessibility", "screenshots"})
+        for device in evidence.DEVICES:
+            groups = [jobs[stage + "-" + device] for stage in ("focus", "ui", "audit")]
+            self.assertTrue(all(groups))
+            self.assertEqual(sorted(sum(groups, [])), evidence.names(device))
+            self.assertFalse(any(name.startswith("testAudit") for name in groups[1]))
+        self.assertIn("testAuditMac", jobs["audit-mac"])
+        self.assertIn("testDarkAppearance", jobs["focus-iphone"])
+        self.assertIn("testAuditProtection", jobs["focus-ipad"])
+
+    def test_filtered_requests_never_expand_to_other_jobs(self):
+        jobs = parts(["mac", "ipad"], ["testDrill"])
+        self.assertEqual(jobs, {"focus-mac": ["testDrill"], "focus-ipad": ["testDrill"]})
+        self.assertEqual(apple_collect.required_jobs(jobs, False), {"plan", "regression", "screenshots"})
+        for platforms, tests in (([], []), (["mac"], ["testLandscape"]), (["iphone", "iphone"], []),
+                                 (["engine"], ["testDrill"]), (["ipad"], ["testDrill", "testDrill"])):
+            with self.assertRaises(ValueError):
+                parts(platforms, tests)
+
+    def test_clean_summary_required_per_xctest_invocation(self):
+        jobs = parts(["iphone"], [])
+        pieces = [f"AEGIS_SEGMENT [{key}]\n" + batch_log(methods) for key, methods in jobs.items()]
+        log = "".join(pieces)
+        self.assertEqual(evidence.ui_passed(log, "iphone"), evidence.names("iphone"))
+        for wrong in (log.replace("0 failures", "1 failure", 1),
+                      log.replace("focus-iphone", "audit-iphone"),
+                      log.replace("Executed 2 tests", "Executed 0 tests", 1),
+                      log + pieces[0], "".join(pieces[:-1]), log + "AUDIT [home] contrast"):
+            with self.assertRaises(ValueError):
+                evidence.ui_passed(wrong, "iphone")
+
+    def test_segment_metadata_and_raw_logs_are_rechecked(self):
+        jobs = parts(["iphone"], [])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "out"
+            out.mkdir()
+            sources = {}
+            for idx, (key, methods) in enumerate(jobs.items(), 1):
+                p = root / key
+                p.mkdir()
+                sources[key] = p
+                (p / "iphone.log").write_bytes(batch_log(methods).encode())
+                (p / "ios-build.log").write_bytes(b"** TEST BUILD SUCCEEDED **\n")
+                (p / "versions.txt").write_bytes(b"Xcode 27.2\nBuild fixture\nmacOS\n27\nbuild\n")
+                device = dict(runtime="sim.iOS-27-2", sdk=[27, 2],
+                              devices={"iphone": {"deviceTypeIdentifier": "iPhone-17"}})
+                (p / "destinations.json").write_text(json.dumps(device))
+                record = dict(schema=1, commit="a"*40, run="30", attempt="1", runner="xcode-27", segment=key,
+                              check_run=str(idx), clean=True, started_dirty=False, tests=methods,
+                              platforms=["iphone"], files=evidence.manifest(p),
+                              gates={"ios-build": "passed", "iphone": "passed"})
+                (p / "record.json").write_text(json.dumps(record))
+            apple_collect.collect(sources, out, jobs)
+            apple_collect.index_photos(sources, out, "a"*40, "30", "1")
+
+            def verify():
+                apple_collect.verify_parts(out, jobs, "a"*40, "30", "1", "xcode-27")
+
+            verify()
+            p = out / "segments/audit-iphone/record.json"
+            for changes in (dict(check_run="1"), dict(commit="b"*40), dict(run="99"), dict(attempt="2"),
+                            dict(segment="ui-iphone"), dict(tests=[]), dict(started_dirty=True),
+                            dict(gates={"iphone": "passed", "ios-build": "failed"})):
+                p.write_text(json.dumps({**record, **changes}))
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    verify()
+            p.write_text(json.dumps(record))
+            original = (out / "iphone.log").read_bytes()
+            (out / "iphone.log").write_bytes(original + b"extra")
+            with self.assertRaisesRegex(ValueError, "Changed combined"):
+                verify()
+            (out / "iphone.log").write_bytes(original)
+            (p.parent / "destinations.json").write_text(json.dumps({**device, "runtime": "sim.iOS-27-1"}))
+            p.write_text(json.dumps({**record, "files": evidence.manifest(p.parent)}))
+            with self.assertRaisesRegex(ValueError, "expected iOS"):
+                verify()
+
+    def test_truncated_captures_block_qualification(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "source/iphone").mkdir(parents=True)
+            (base / "source/iphone/01-home.jpg").write_bytes(b"\xff\xd8\xff")
+            with self.assertRaisesRegex(ValueError, "truncated"):
+                apple_collect.index_photos({"ui-iphone": base / "source"}, base / "out", "a"*40, "3", "1")
+
+    def test_preboot_does_not_launch_xctest_on_a_stalled_simulator(self):
+        with TemporaryDirectory() as tmp, patch.object(native.subprocess, "call") as call:
+            call.side_effect = subprocess.TimeoutExpired("xcrun", 240)
+            with self.assertRaisesRegex(ValueError, "failed to boot"):
+                native.boot("TEST", Path(tmp) / "boot.log")
+            self.assertEqual(call.call_args.args[0], ["xcrun", "simctl", "bootstatus", "TEST", "-b"])
+
+    def test_parallel_job_failure_is_not_an_allocation_retry(self):
+        failed = dict(id=4, conclusion="failure", steps=[], runner_name="")
+        results = dict(jobs=[dict(id=1, conclusion="success"), failed, dict(failed, id=5)])
+        notes = [{"message": "The job was not acquired by Runner of type hosted"}]
+        with patch.object(ci, "api", side_effect=[results, notes, []]):
+            self.assertEqual(ci.status({"id": 100}), "undetermined")
+        with patch.object(ci, "api", side_effect=[results, notes, notes]):
+            self.assertEqual(ci.status({"id": 100}), "allocation")
+
+    def test_no_duplicate_when_push_run_is_indexing(self):
+        sha = "a"*40
+        run = dict(id=42, head_sha=sha, status="completed", conclusion="success", run_attempt=1,
+                   display_title="Verify xcode-27 | engine mac iphone ipad | all", html_url="example")
+        responses = [{"workflow_runs": []}, {"workflow_runs": [run]}, run]
+        with patch.object(ci, "api", side_effect=responses), patch.object(ci, "require_remote"), \
+                patch.object(ci, "download") as download, patch.object(ci, "validate"), \
+                patch.object(ci.time, "sleep"), patch.object(ci, "gh") as gh:
+            ci.watch(sha, "verify.yml", ALL, [], "xcode-27", 3, "dev")
+            gh.assert_not_called()
+            download.assert_called_once_with(run, "apple")
