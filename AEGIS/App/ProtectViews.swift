@@ -120,6 +120,23 @@ struct MarkedMessage: View {
             if assessment.text.count > 1_200 {
                 Text("Showing an excerpt. Choose a sign below to see its wording.").font(.body)
             }
+            #if os(iOS)
+            // The spoken element is the text itself. Keep the card margins
+            // outside its frame and use opaque ink and paper for the glyphs.
+            VStack(alignment: .leading, spacing: 0) {
+                Text(marked)
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(Color.card)
+                    .textSelection(.disabled)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("markedMessage")
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.card, in: .rect(cornerRadius: 18))
+            #else
             Text(marked)
                 .font(.title3)
                 .foregroundStyle(Color.ink)
@@ -130,6 +147,7 @@ struct MarkedMessage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.card, in: .rect(cornerRadius: 18))
                 .accessibilityIdentifier("markedMessage")
+            #endif
         }
     }
 

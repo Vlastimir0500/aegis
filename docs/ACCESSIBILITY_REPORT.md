@@ -2,6 +2,21 @@
 
 **The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
+## Focused mobile regressions on d300648
+
+[Run 49696232845](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845) took 13 minutes 52 seconds on 16 December 2026. The engine passed 128 tests, both Mac regressions passed and Linux verification passed. The two simulator builds succeeded. The iPad launcher audit passed. Both iPhone methods and the iPad protection method failed. The remaining interaction and accessibility matrices never ran. This is a focused result, not full device qualification.
+
+[Artifact 16953708552](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845/artifacts/16953708552) has SHA-256 `d7efcd60f2af41a35b4a9600a67bf00e43bdbd26d51eacfa9f2653fc243c9588`. Line numbers refer to combined device logs. The 16 Mac, two iPhone and two iPad images are diagnostic.
+
+| Failure | Observed evidence | Repair to verify |
+|---|---|---|
+| Missing message on iPhone, lines 171–207 | The page stayed at 0/121 through both drag tracks. The last button and bottom space are visible in `audit-incomplete-missing-message.jpg`. | Report raw mobile dimensions. Normalize the offset at the top and compare content height to usable container height, without adding the two insets again. |
+| Light Home after requesting dark, iPhone lines 223–275 | XCTest requested dark at 18.53 seconds. `audit-missing-dark-home.jpg` is still light after the full wait. No specific simulator cause is established. | Set and read the simulator style before a separate dark XCTest invocation on the same build. Check both the device and the actual SwiftUI heading. Preserve the original setting and both XCTest summaries. |
+| Marked message on iPad, lines 344–379 | The opening audit had no finding. At 441 points the flagged frame was y=39.5…120.5, crossing the opaque bar’s edge near y=86 in `audit-check-strong-0-1.jpg`. Visible dark strokes on white cannot rule out a contrast defect. | Give the actual text an opaque background and medium weight. Keep card margins outside its accessibility frame. Preserve the full sweep and check the selected passage with its entire frame visible. |
+| Strong result on iPad, lines 394–440 | `audit-incomplete-check-strong.jpg` shows the last button and bottom padding. After an audit shifted the offset to 721, the next drag reached 859 again. Neither track reached 965. | The 106-point discrepancy matches the estimated 86 + 20 point insets. Regression tests reconstruct this case and the short iPhone page. Log raw dimensions to test the inference. A stationary gesture or a shrinking range never qualifies as proof of completion. |
+
+These repairs still require a clean mobile retest. A push to `dev` runs the affected methods in `focus-iphone` and `focus-ipad` before starting the remaining matrices. No finding is filtered. The Mac scroll calculation and existing Mac scenarios remain unchanged.
+
 ## Recovered Apple evidence
 
 | Commit and run | What ran | What remains unresolved |

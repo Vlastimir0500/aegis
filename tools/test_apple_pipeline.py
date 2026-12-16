@@ -53,6 +53,23 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 evidence.ui_passed(wrong, "iphone")
 
+    def test_dark_and_regular_xctest_summaries_are_independent(self):
+        dark = ["testDarkAppearance"]
+        normal = ["testAuditMessageResultsAndEmptyProgress"]
+        first = "AEGIS_APPEARANCE [normal]\n" + batch_log(normal)
+        second = "AEGIS_APPEARANCE [dark]\n" + batch_log(dark)
+        combined = first + second
+        cases = sorted(dark + normal)
+        self.assertEqual(evidence.ui_passed(combined, "iphone", cases), cases)
+        self.assertEqual(evidence.ui_passed(second, "ipad", dark), dark)
+        for wrong in (second + first, first + second + second,
+                      first + second.replace("0 failures", "1 failure"),
+                      first.replace("Executed 1", "Executed 0") + second,
+                      combined.replace("[dark]", "[normal]"),
+                      combined.replace("[normal]", "[invalid]"), first, second):
+            with self.assertRaises(ValueError):
+                evidence.ui_passed(wrong, "iphone", cases)
+
     def test_segment_metadata_and_raw_logs_are_rechecked(self):
         jobs = parts(["iphone"], [])
         with TemporaryDirectory() as tmp:

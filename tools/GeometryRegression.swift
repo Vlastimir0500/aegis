@@ -35,6 +35,21 @@ enum GeometryRegression {
         precondition(!last.advances(from: start, visibleHeight: 762))
         precondition(!middle.advances(from: middle, visibleHeight: 762))
         precondition(!start.advances(from: middle, visibleHeight: 762))
+        // 49696232845, reconstructed from the native frames and offsets.
+        // Adding the bars to these effective heights invented 121 and 106 pt.
+        let missing = AuditPosition("aegisMobile:-116:695:724:116:34")!
+        precondition(missing.atTop && missing.atBottom && missing.end == 0)
+        let stops = [-86, 355, 773].map { AuditPosition("aegisMobile:\($0):1933:1074:86:20")! }
+        precondition(stops.map { $0.y } == [0, 441, 859])
+        precondition(stops.allSatisfy { $0.end == 859 })
+        precondition(stops[0].atTop && !stops[1].atBottom && stops[2].atBottom)
+        precondition(stops[2].advances(from: stops[1], visibleHeight: 1074))
+        precondition(!stops[1].advances(from: stops[1], visibleHeight: 1074))
+        precondition(!stops[2].advances(from: AuditPosition("aegisScroll:441:965")!, visibleHeight: 1074))
+        precondition(AuditPosition("aegisMobile:780:1933:1074:86:20") == nil)
+        precondition(AuditPosition("aegisMobile:0:1933:0:86:20") == nil)
+        precondition(AuditPosition("aegisMobile:0:1933:1074:86") == nil)
+        precondition(AuditPosition("aegisMobile:-86:1080:1074:86:20")?.atBottom == false)
         let short = AuditPosition("aegisScroll:0:0")!
         precondition(short.atTop && short.atBottom)
         print("Viewport and scroll progress regressions passed")

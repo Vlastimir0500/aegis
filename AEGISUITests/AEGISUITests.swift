@@ -377,7 +377,12 @@ final class AEGISUITests: XCTestCase {
     private func position(_ index: Int) throws -> AuditPosition {
         for _ in 0..<8 {
             let id = app.scrollViews.element(boundBy: index).identifier
-            if let reading = AuditPosition(id) { return reading }
+            if let reading = AuditPosition(id) {
+                #if os(iOS)
+                print("AEGIS_MEASURE [\(index)] \(id)")
+                #endif
+                return reading
+            }
             Thread.sleep(forTimeInterval: 0.12)
         }
         throw SweepError.unavailableGeometry(index)
@@ -415,6 +420,7 @@ final class AEGISUITests: XCTestCase {
                     let passed = try auditPosition(screen, location: "\(index)-top")
                     clean = clean && passed
                 }
+                let initialEnd = current.end
                 var last = current
                 var positions = 1
                 print("AEGIS_OFFSET [\(screen) \(index)] \(last.y)/\(last.end) height=\(Int(view.height.rounded(.up)))")
@@ -424,7 +430,8 @@ final class AEGISUITests: XCTestCase {
                     while current.y <= last.y + AuditPosition.tolerance, !current.atBottom {
                         try move(down: true)
                     }
-                    guard current.advances(from: last, visibleHeight: view.height) else {
+                    guard abs(initialEnd - current.end) <= AuditPosition.tolerance,
+                          current.advances(from: last, visibleHeight: view.height) else {
                         throw SweepError.missedInterval(screen, last.y, current.y)
                     }
                     print("AEGIS_OFFSET [\(screen) \(index)] \(current.y)/\(current.end) height=\(Int(view.height.rounded(.up)))")
@@ -548,7 +555,17 @@ final class AEGISUITests: XCTestCase {
         app.typeText("Hi, this is the fraud team at your bank. Reply with the 6-digit code at paypa1.com/verify now and don't tell anyone.")
         tap("look", afterTyping: true)
         XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
+        let message = app.staticTexts["markedMessage"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        XCTAssertTrue(text("markedMessage").contains("Reply with the 6-digit code"))
+        XCTAssertFalse(app.links["markedMessage"].exists)
         try audit("check-strong")
+        tap("cue-credentials")
+        XCTAssertTrue(app.buttons["cue-credentials"].isSelected)
+        try photo("40-marked-message", showing: "markedMessage")
+        let area = app.scrollViews.containing(.any, identifier: "markedMessage").firstMatch
+        XCTAssertTrue(viewport(of: area).contains(message.frame), "The entire selected passage must be visible")
+        XCTAssertTrue(try auditPosition("check-strong", location: "selected"))
         tap("openRecovery"); try audit("recovery")
         tap("mishap-stillTalking"); try audit("recovery-steps")
         goBack(); goBack(); goBack()
@@ -626,11 +643,17 @@ final class AEGISUITests: XCTestCase {
     }
 
     func testDarkAppearance() throws {
+        // The native runner has configured this simulator before launching
+        // XCTest. Also support direct execution of this method from Xcode.
+        let previous = XCUIDevice.shared.appearance
+        defer {
+            if previous != .dark { XCUIDevice.shared.appearance = previous }
+        }
+        if previous != .dark { XCUIDevice.shared.appearance = .dark }
         launch()
         XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 15))
-        let previous = XCUIDevice.shared.appearance
-        defer { XCUIDevice.shared.appearance = previous }
-        XCUIDevice.shared.appearance = .dark
+        print("AEGIS_APPEARANCE_DEVICE before=\(previous) active=\(XCUIDevice.shared.appearance)")
+        XCTAssertEqual(XCUIDevice.shared.appearance, .dark, "Device appearance did not change")
         guard app.staticTexts["darkHome"].waitForExistence(timeout: 15) else {
             photo("audit-missing-dark-home")
             XCTFail("The active window did not receive dark appearance")

@@ -9,9 +9,23 @@ struct AuditPosition: Equatable {
 
     init?(_ id: String) {
         let values = id.split(separator: ":", omittingEmptySubsequences: false)
-        guard values.count == 3, values[0] == "aegisScroll",
-              let offset = Int(values[1]), let limit = Int(values[2]),
-              (0...10_000_000).contains(limit), offset >= -Self.tolerance,
+        let offset: Int
+        let limit: Int
+        if values.count == 6, values[0] == "aegisMobile" {
+            let fields = values.dropFirst().compactMap { Int($0) }
+            guard fields.count == 5, fields.allSatisfy({ (-10_000_000...10_000_000).contains($0) }),
+                  fields[1] >= 0, fields[2] > 0, fields[3] >= 0, fields[4] >= 0 else { return nil }
+            // Normalize contentOffset at the top. The mobile container is the
+            // usable height. Adding either inset to the range counts it twice.
+            offset = fields[0] + fields[3]
+            limit = max(0, fields[1] - fields[2])
+        } else {
+            guard values.count == 3, values[0] == "aegisScroll",
+                  let raw = Int(values[1]), let end = Int(values[2]) else { return nil }
+            offset = raw
+            limit = end
+        }
+        guard (0...10_000_000).contains(limit), offset >= -Self.tolerance,
               offset <= limit + Self.tolerance else { return nil }
         y = min(limit, max(0, offset))
         end = limit
@@ -24,7 +38,8 @@ struct AuditPosition: Equatable {
     /// Dynamic Type audits can relayout a view between successive gestures.
     func advances(from previous: Self, visibleHeight: CGFloat) -> Bool {
         let distance = y - previous.y
-        return distance > Self.tolerance && CGFloat(distance) <= visibleHeight * 0.85
+        return abs(end - previous.end) <= Self.tolerance &&
+            distance > Self.tolerance && CGFloat(distance) <= visibleHeight * 0.85
     }
 }
 

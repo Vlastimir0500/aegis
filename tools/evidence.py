@@ -57,6 +57,17 @@ def ui_passed(log, device, subset=None):
               f"Unexpected XCTest segments for {device}")
         for name, piece in zip(chunks[1::2], chunks[2::2]):
             ui_passed(piece, device, schedule[name])
+    elif "AEGIS_APPEARANCE [" in log:
+        check(device in ("iphone", "ipad") and "testDarkAppearance" in expected,
+              f"Unexpected appearance split on {device}")
+        ordinary = [case for case in expected if case != "testDarkAppearance"]
+        batches = {"normal": ordinary} if ordinary else {}
+        batches["dark"] = ["testDarkAppearance"]
+        chunks = re.split(r"^AEGIS_APPEARANCE \[(normal|dark)\]\r?\n", log, flags=re.M)
+        check(not chunks[0] and chunks[1::2] == list(batches) and
+              log.count("AEGIS_APPEARANCE [") == len(batches), f"Wrong appearance batches for {device}")
+        for name, piece in zip(chunks[1::2], chunks[2::2]):
+            ui_passed(piece, device, batches[name])
     else:
         check(re.search(fr"Executed {len(expected)} tests?, with 0 failures", log), f"No clean XCTest summary on {device}")
     check(not re.search(r"Test Case .* (skipped|failed)|^AUDIT \[", log, re.M), f"Unresolved finding on {device}")
@@ -97,7 +108,11 @@ def audit_passed(log, device):
     for screen, area, count in sweeps:
         samples = by_area.get((screen, int(area) - 1), [])
         check(len(samples) == int(count), f"{device} wrong sample count on {screen}")
-        check(samples[0][0] <= 2 and samples[-1][1] - samples[-1][0] <= 2,
+        first_end = samples[0][1]
+        check(all(abs(end - first_end) <= 2 for _, end, _ in samples),
+              f"{device} changing scroll range on {screen}")
+        check(samples[0][0] <= 2 and abs(first_end - samples[-1][0]) <= 2 and
+              samples[-1][1] - samples[-1][0] <= 2,
               f"{device} scroll extremes not covered on {screen}")
         for i, (y, end, height) in enumerate(samples):
             check(height > 80 and y <= end, f"{device} invalid geometry on {screen}")
@@ -174,7 +189,14 @@ def validate(folder, commit, kind):
             required = ["01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words",
                         "35-recovery-steps", "36-someone-to-ask", "37-iphone-protection"]
             if device != "mac":
-                required.extend(["32-no-cues", "38-largest-protection", "39-dark-protection"])
+                log = read(device + ".log")
+                check(log.count("AEGIS_APPEARANCE [dark]") == 1 and
+                      log.count("AEGIS_APPEARANCE_DEVICE before=") == 1,
+                      f"Missing isolated dark appearance on {device}")
+                check("AEGIS_AUDIT_START [check-strong selected]" in log,
+                      f"Missing selected-message contrast audit on {device}")
+                required.extend(["24-dark-home", "25-dark-message", "32-no-cues",
+                                 "38-largest-protection", "39-dark-protection", "40-marked-message"])
             for shot in required:
                 pics = list((folder / device).glob(shot + "*.jpg"))
                 check(pics and all(p.read_bytes()[:3] == b"\xff\xd8\xff" for p in pics), f"Missing {device} {shot}")

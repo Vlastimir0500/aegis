@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from evidence import ROOT, DEVICES, NATIVE, check, names, git, save, swift_count, ui_passed, audit_passed, validate
 
 
@@ -41,6 +42,51 @@ def boot(udid, log):
     check(code == 0, "Simulator failed to boot. See boot.log")
 
 
+DARK_TEST = "testDarkAppearance"
+
+
+def ui_batches(device, tests, udid, stream, appearance_log, invoke):
+    """Reuse the simulator build. Test the actual OS appearance in a fresh XCTest invocation."""
+    if device == "mac" or (tests and DARK_TEST not in tests):
+        return invoke(tests, False)
+
+    normal = [name for name in (tests or names(device)) if name != DARK_TEST]
+    command = ["xcrun", "simctl", "ui", udid, "appearance"]
+    with appearance_log.open("w", encoding="utf8") as trace:
+        def readback():
+            value = subprocess.check_output(command, text=True, timeout=30, stderr=trace).strip().lower()
+            print("Read", repr(value), file=trace, flush=True)
+            check(value in ("dark", "light"), "Unexpected simulator appearance. See appearance log.")
+            return value
+
+        def change(value):
+            print("Set", value, file=trace, flush=True)
+            subprocess.run([*command, value], check=True, timeout=30, stdout=trace, stderr=trace)
+            for trial in range(5):
+                if readback() == value:
+                    return
+                if trial < 4:
+                    time.sleep(0.25)
+            raise ValueError(f"Simulator did not switch to {value}. See appearance log.")
+
+        previous = readback()
+        try:
+            status = 0
+            if normal:
+                if previous != "light":
+                    change("light")
+                stream.write(b"AEGIS_APPEARANCE [normal]\n")
+                stream.flush()
+                status = invoke(normal, False)
+            change("dark")
+            stream.write(b"\nAEGIS_APPEARANCE [dark]\n" if normal else b"AEGIS_APPEARANCE [dark]\n")
+            stream.flush()
+            dark_status = invoke([DARK_TEST], True)
+            return status or dark_status
+        finally:
+            change(previous)
+
+
 def run(platforms, tests, *, segment=None):
     os.chdir(ROOT)
     valid = {"engine", *DEVICES}
@@ -69,7 +115,6 @@ def run(platforms, tests, *, segment=None):
     if segment:
         (build / "active-result").write_text(str(result), encoding="utf8")
     project = ["xcodebuild", "-project", "AEGIS.xcodeproj", "-scheme", "AEGIS", "-derivedDataPath", "build/derived"]
-    only = ["-only-testing:AEGISUITests/AEGISUITests/" + test for test in tests]
     results = {}
     origin = {}
     if segment:
@@ -80,12 +125,12 @@ def run(platforms, tests, *, segment=None):
     def gate(name, command, verify=None):
         log = out / (name + ".log")
         print("Running", name, flush=True)
+        results[name] = "failed"
         with log.open("wb") as f:
-            code = subprocess.call(command, stdout=f, stderr=subprocess.STDOUT)
+            code = command(f) if callable(command) else subprocess.call(command, stdout=f, stderr=subprocess.STDOUT)
         text = log.read_text(encoding="utf8", errors="replace")
         matched = [s[:500] for s in text.splitlines() if re.search(r"error:|warning:|^AUDIT \[|Test Case .*failed|Executed |Test run with |\*\* .* (SUCCEEDED|FAILED)", s)]
         print("\n".join((matched or text.splitlines())[-24:]), flush=True)
-        results[name] = "failed"
         if not code:
             try:
                 if verify:
@@ -94,18 +139,27 @@ def run(platforms, tests, *, segment=None):
             except ValueError as exc:
                 print("Evidence error:", exc, flush=True)
         return results[name] == "passed"
-    def suite(device, destination, action, signing):
-        bundle = result / (device + ".xcresult")
+    def suite(device, destination, action, signing, udid=None):
+        def run_tests(stream):
+            def invoke(methods, dark):
+                folder = result / "dark" if dark else result
+                folder.mkdir(exist_ok=True)
+                bundle = folder / (device + ".xcresult")
+                only = ["-only-testing:AEGISUITests/AEGISUITests/" + test for test in methods]
+                command = project + ["-destination", destination, "-parallel-testing-enabled", "NO",
+                                     "-resultBundlePath", bundle, signing, *only, action]
+                code = subprocess.call(command, stdout=stream, stderr=subprocess.STDOUT)
+                if bundle.exists():
+                    exported = subprocess.call([sys.executable, "tools/export_photos.py", device, str(folder)])
+                    return code or exported
+                return code
+            return ui_batches(device, tests, udid, stream, out / (device + "-appearance.log"), invoke)
+
         def verify_suite(log):
             ui_passed(log, device, tests)
             if not tests:
                 audit_passed(log, device)
-        gate(device, project + ["-destination", destination, "-parallel-testing-enabled", "NO",
-                                "-resultBundlePath", bundle, signing, *only, action],
-             verify_suite)
-        if bundle.exists():
-            if subprocess.call([sys.executable, "tools/export_photos.py", device, str(result)]):
-                results[device] = "failed"
+        gate(device, run_tests, verify_suite)
     try:
         preferred = Path("/Applications/Xcode_27.2.app/Contents/Developer")
         if preferred.is_dir() and not os.getenv("DEVELOPER_DIR"):
@@ -135,7 +189,7 @@ def run(platforms, tests, *, segment=None):
                     try:
                         if chosen[d]["state"] == "Shutdown":
                             boot(chosen[d]["udid"], out / (d + "-boot.log"))
-                        suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO")
+                        suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO", chosen[d]["udid"])
                     finally:
                         # Release an idle simulator on disposable CI hosts before the next family.
                         # Never shut down a developer's pre-existing device.
@@ -168,8 +222,9 @@ if __name__ == "__main__":
         active = ROOT / "build/active-result"
         if active.exists() and not (ROOT / "out/record.json").exists():
             folder = Path(active.read_text(encoding="utf8"))
-            for device in DEVICES:
-                if (folder / (device + ".xcresult")).exists():
-                    subprocess.run([sys.executable, "tools/export_photos.py", device, str(folder)], check=True)
+            for batch in (folder, folder / "dark"):
+                for device in DEVICES:
+                    if (batch / (device + ".xcresult")).exists() and not (batch / ("raw-" + device)).exists():
+                        subprocess.run([sys.executable, "tools/export_photos.py", device, str(batch)], check=True)
     else:
         run(sys.argv[1].split(), sys.argv[2].split() if len(sys.argv) > 2 else [])

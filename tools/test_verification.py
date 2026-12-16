@@ -44,7 +44,8 @@ class VerificationTests(unittest.TestCase):
             f"AEGIS_AUDIT_OK [{n}] areas=1" for n in checkpoints("mac"))
         audit_passed(valid, "mac")
         for old, new in (("] 0/600", "] 7/600"), ("300/600", "0/600"), ("300/600", "495/600"),
-                         ("600/600", "490/600"), ("height=500", "height=0"), ("0/600", "0/-1")):
+                         ("600/600", "490/600"), ("600/600", "490/490"),
+                         ("300/600", "300/490"), ("height=500", "height=0"), ("0/600", "0/-1")):
             with self.subTest(new=new), self.assertRaises(ValueError):
                 audit_passed(valid.replace(old, new, 1), "mac")
 

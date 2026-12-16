@@ -120,6 +120,15 @@ private struct ScrollDiagnostics: ViewModifier {
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             content
                 .onScrollGeometryChange(for: String.self) { g in
+                    #if os(iOS)
+                    // Keep raw dimensions available for diagnosing the actual
+                    // top and bottom. The mobile container already excludes bars.
+                    let fields = [g.contentOffset.y, g.contentSize.height, g.containerSize.height,
+                                  g.contentInsets.top, g.contentInsets.bottom]
+                    guard fields.allSatisfy({ $0.isFinite && abs($0) <= 10_000_000 }),
+                          g.containerSize.height > 0 else { return "aegisScroll:pending" }
+                    return "aegisMobile:" + fields.map { String(Int($0.rounded())) }.joined(separator: ":")
+                    #else
                     let offset = g.contentOffset.y + g.contentInsets.top
                     let extent = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom
                     let end = max(0, extent - g.containerSize.height)
@@ -127,6 +136,7 @@ private struct ScrollDiagnostics: ViewModifier {
                         return "aegisScroll:pending"
                     }
                     return "aegisScroll:\(Int(offset.rounded())):\(Int(end.rounded()))"
+                    #endif
                 } action: { _, value in
                     metrics = value
                 }
