@@ -14,6 +14,14 @@ enum GeometryRegression {
         let phone = CGRect(x: 0, y: 0, width: 402, height: 874)
         let bar = CGRect(x: 0, y: 58, width: 402, height: 54)
         precondition(AuditGeometry.viewport(area: phone, window: phone, bar: bar)?.minY == 112)
+        let keyboard = CGRect(x: 0, y: 550, width: 402, height: 324)
+        let visible = AuditGeometry.viewport(area: phone, window: phone, bar: bar, keyboard: keyboard)!
+        precondition(visible.minY == 112 && visible.maxY == 550)
+        precondition(visible.minY + visible.height * 0.73 < keyboard.minY)
+        precondition(!AuditGeometry.containsCenter(CGRect(x: 20, y: 570, width: 362, height: 72), in: visible))
+        let resized = CGRect(x: 0, y: 112, width: 402, height: 405)
+        precondition(AuditGeometry.viewport(area: resized, window: phone, bar: bar, keyboard: keyboard) == resized)
+        precondition(AuditGeometry.viewport(area: phone, window: phone, bar: bar, keyboard: phone) == nil)
         for id in ["", "aegisScroll:pending", "aegisScroll:1:-1", "aegisScroll:-8:9",
                    "aegisScroll:100:42", "aegisScroll:0:0:1", "aegisScroll:0:"] {
             precondition(AuditPosition(id) == nil)

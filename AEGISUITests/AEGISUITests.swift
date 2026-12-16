@@ -16,7 +16,7 @@ final class AEGISUITests: XCTestCase {
         app.launch()
     }
 
-    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func tap(_ id: String, afterTyping: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.descendants(matching: .any)[id].firstMatch
         guard e.exists || e.waitForExistence(timeout: 10) else {
             photo("audit-missing-\(id)")
@@ -30,7 +30,7 @@ final class AEGISUITests: XCTestCase {
         var reached = false
         for attempt in 0...20 {
             let frame = e.frame
-            let view = inScroll ? viewport(of: owner) : windowFrame
+            let view = inScroll ? viewport(of: owner, afterTyping: afterTyping) : windowFrame
             if AuditGeometry.containsCenter(frame, in: view), e.isEnabled, e.isHittable {
                 reached = true
                 break
@@ -85,13 +85,19 @@ final class AEGISUITests: XCTestCase {
         #endif
     }
 
-    private func viewport(of area: XCUIElement) -> CGRect {
+    private func viewport(of area: XCUIElement, afterTyping: Bool = false) -> CGRect {
         var barFrame: CGRect?
+        var keyboardFrame: CGRect?
         #if os(iOS)
         let bar = app.navigationBars.firstMatch
         if bar.exists { barFrame = bar.frame }
+        if afterTyping {
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists { keyboardFrame = keyboard.frame }
+        }
         #endif
-        return AuditGeometry.viewport(area: area.frame, window: windowFrame, bar: barFrame) ?? .null
+        return AuditGeometry.viewport(area: area.frame, window: windowFrame, bar: barFrame,
+                                      keyboard: keyboardFrame) ?? .null
     }
 
     /// Static addresses deliberately reject taps. Reveal the actual words
@@ -240,7 +246,7 @@ final class AEGISUITests: XCTestCase {
         tap("checkMessage")
         tap("messageText")
         app.typeText("Final notice. Pay the $2 customs fee at larkpost-fees.example")
-        tap("look")
+        tap("look", afterTyping: true)
         XCTAssertTrue(app.staticTexts["Things to notice"].waitForExistence(timeout: 5))
         photo("17-message-cues")
         tap("editMessage")
@@ -265,7 +271,7 @@ final class AEGISUITests: XCTestCase {
         tap("checkMessage")
         tap("messageText")
         app.typeText("USPS: your parcel is on hold. Pay the $1.99 fee at usps-redelivery.com/pay within 24 hours.")
-        tap("look")
+        tap("look", afterTyping: true)
         XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
         XCTAssertTrue(text("linkDestination").contains("usps-redelivery.com"), text("linkDestination"))
         XCTAssertFalse(app.links["linkDestination"].exists)
@@ -284,8 +290,8 @@ final class AEGISUITests: XCTestCase {
         goBack(); goBack(); goBack()
         tap("trusted")
         tap("trustedName"); app.typeText("Maria")
-        tap("trustedPhone"); app.typeText("5550100")
-        tap("saveTrusted")
+        tap("trustedPhone", afterTyping: true); app.typeText("5550100")
+        tap("saveTrusted", afterTyping: true)
         XCTAssertTrue(app.descendants(matching: .any)["trustedPerson0"].firstMatch.waitForExistence(timeout: 5), "person not saved")
         photo("36-someone-to-ask")
         goBack()
@@ -540,7 +546,7 @@ final class AEGISUITests: XCTestCase {
         tap("checkMessage"); tap("showExamples"); try audit("example-options")
         tap("showExamples"); tap("messageText")
         app.typeText("Hi, this is the fraud team at your bank. Reply with the 6-digit code at paypa1.com/verify now and don't tell anyone.")
-        tap("look")
+        tap("look", afterTyping: true)
         XCTAssertTrue(text("concernTitle").contains("Stop and check first"), text("concernTitle"))
         try audit("check-strong")
         tap("openRecovery"); try audit("recovery")
@@ -548,8 +554,8 @@ final class AEGISUITests: XCTestCase {
         goBack(); goBack(); goBack()
         tap("trusted"); try audit("trusted-empty")
         tap("trustedName"); app.typeText("Maria")
-        tap("trustedPhone"); app.typeText("5550100")
-        tap("saveTrusted"); try audit("trusted-saved")
+        tap("trustedPhone", afterTyping: true); app.typeText("5550100")
+        tap("saveTrusted", afterTyping: true); try audit("trusted-saved")
         tap("reviewText0"); try audit("trusted-text-review")
         tap("cancelTrusted")
         goBack(); try audit("home-with-trusted")
@@ -566,14 +572,14 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(text("messageProblem").contains("first"))
         try audit("missing-message")
         tap("messageText"); app.typeText("See you on Sunday.")
-        tap("look")
+        tap("look", afterTyping: true)
         XCTAssertTrue(text("noCues").contains("does not prove"))
         try audit("no-cues")
         photo("32-no-cues")
         tap("clearMessage")
         XCTAssertFalse(app.descendants(matching: .any)["noCues"].firstMatch.exists)
         tap("messageText"); app.typeText("Final notice. Pay the $2 customs fee.")
-        tap("look")
+        tap("look", afterTyping: true)
         XCTAssertTrue(app.staticTexts["Things to notice"].waitForExistence(timeout: 5))
         try audit("message-cues")
         tap("practiceMessage")
