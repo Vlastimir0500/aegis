@@ -87,7 +87,7 @@ struct IndependenceView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Page {
+        Page(area: "progress") {
             Text("My independence").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             if app.learner.beliefs.isEmpty {
                 Text("Choose a practice task on the home page to see which steps you can do on your own. Asha’s story stays separate.")
@@ -130,7 +130,7 @@ struct IndependenceView: View {
 
 struct ExplanationView: View {
     var body: some View {
-        Page {
+        Page(area: "explanation") {
             Text("How this is worked out").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Finishing a step on your own earns full credit. A hint leaves 70 percent, an outline 40 percent, and a demonstration 10 percent. Each wrong choice reduces the remaining credit by a quarter.")
             Text("Steps where the details matter most count double. These include checking an amount and choosing who to pay. Recent practice counts more than older practice.")
@@ -155,7 +155,7 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        Page {
+        Page(area: "settings") {
             Text("Settings").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Card {
                 Toggle("Read each step aloud", isOn: $app.preferences.readsAloud).font(.title3)

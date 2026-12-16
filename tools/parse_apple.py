@@ -18,5 +18,5 @@ with tempfile.TemporaryDirectory(prefix="aegis-geometry-") as folder:
     binary = Path(folder) / ("geometry.exe" if os.name == "nt" else "geometry")
     subprocess.run(["swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-warnings-as-errors",
                     "-parse-as-library", root / "AEGISUITests/AuditGeometry.swift",
-                    root / "tools/GeometryRegression.swift", "-o", binary], check=True)
+                    root / "AEGIS/App/MessageViewport.swift", root / "tools/GeometryRegression.swift", "-o", binary], check=True)
     subprocess.run([binary], check=True)

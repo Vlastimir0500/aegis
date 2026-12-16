@@ -31,21 +31,68 @@ def devices(payload, sdk, requested):
     return max(available, key=lambda item: item[0])[1:]
 
 
-def boot(udid, log):
-    # Wait for the simulator OS, so XCTest's launch timeout measures the app.
-    with log.open("wb") as f:
+def lifecycle(udid, log, action, timeout):
+    command = ["xcrun", "simctl", action, udid]
+    if action == "bootstatus":
+        command.append("-b")  # Wait for data migration, SpringBoard and system services.
+    with log.open("a", encoding="utf8") as trace:
+        start = time.monotonic()
+        print(*command, f"timeout={timeout}s", file=trace, flush=True)
         try:
-            command = ["xcrun", "simctl", "bootstatus", udid, "-b"]
-            code = subprocess.call(command, stdout=f, stderr=subprocess.STDOUT, timeout=240)
-        except subprocess.TimeoutExpired as exc:
-            raise ValueError("Simulator failed to boot in 240 seconds") from exc
-    check(code == 0, "Simulator failed to boot. See boot.log")
+            code = subprocess.call(command, stdin=subprocess.DEVNULL, stdout=trace,
+                                   stderr=subprocess.STDOUT, timeout=timeout)
+            detail = f"exit={code}"
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            code, detail = -1, str(exc)
+        message = f"{action} {detail} elapsed={time.monotonic() - start:.1f}s"
+        print(message, file=trace, flush=True)
+        if code:
+            print("AEGIS_SIMULATOR_ERROR", message, file=trace)
+            print("AEGIS_SIMULATOR_ERROR", message, flush=True)
+        return code == 0
+
+
+def boot(udid, log):
+    check(lifecycle(udid, log, "bootstatus", 360), f"Simulator failed to boot. See {log.name}")
 
 
 DARK_TEST = "testDarkAppearance"
 
 
-def ui_batches(device, tests, udid, stream, appearance_log, invoke):
+def simulator_ui(command, trace, deadline):
+    """Bound idempotent CoreSimulator requests. Never retry XCTest."""
+    for attempt in range(1, 4):
+        start = time.monotonic()
+        timeout = min(60, deadline - start)
+        check(timeout > 0, "Simulator appearance readiness deadline expired")
+        print(*command, f"attempt={attempt} timeout={timeout:.1f}s", file=trace, flush=True)
+        # A child holding an inherited pipe must not block the parent waiting for EOF.
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+            try:
+                result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output,
+                                        stderr=errors, timeout=timeout)
+                code = result.returncode
+            except subprocess.TimeoutExpired:
+                code = None
+            output.seek(0)
+            errors.seek(0)
+            value = output.read().decode("utf8", "replace").strip()
+            detail = errors.read().decode("utf8", "replace").strip()
+        status = "timeout" if code is None else f"exit={code}"
+        print(f"{status} elapsed={time.monotonic() - start:.1f}s stdout={value!r} stderr={detail!r}",
+              file=trace, flush=True)
+        if code == 0:
+            return value
+        transient = code is None or re.search(
+            r"timed out|temporarily unavailable|connection (?:interrupted|invalidated)|"
+            r"service not ready|current state: booting", detail, re.I)
+        delay = 2 ** (attempt - 1)
+        if not transient or attempt == 3 or time.monotonic() + delay >= deadline:
+            raise ValueError(f"simctl ui failed ({status}): {detail or value}")
+        time.sleep(delay)
+
+
+def ui_batches(device, tests, udid, stream, appearance_log, invoke, *, fresh=False):
     """Reuse the simulator build. Test the actual OS appearance in a fresh XCTest invocation."""
     if device == "mac" or (tests and DARK_TEST not in tests):
         return invoke(tests, False)
@@ -53,38 +100,57 @@ def ui_batches(device, tests, udid, stream, appearance_log, invoke):
     normal = [name for name in (tests or names(device)) if name != DARK_TEST]
     command = ["xcrun", "simctl", "ui", udid, "appearance"]
     with appearance_log.open("w", encoding="utf8") as trace:
-        def readback():
-            value = subprocess.check_output(command, text=True, timeout=30, stderr=trace).strip().lower()
-            print("Read", repr(value), file=trace, flush=True)
-            check(value in ("dark", "light"), "Unexpected simulator appearance. See appearance log.")
+        def readback(deadline):
+            value = simulator_ui(command, trace, deadline).strip().lower()
+            check(value in ("dark", "light"), f"Unexpected simulator appearance: {value!r}")
             return value
 
         def change(value):
-            print("Set", value, file=trace, flush=True)
-            subprocess.run([*command, value], check=True, timeout=30, stdout=trace, stderr=trace)
+            deadline = time.monotonic() + 150
+            simulator_ui([*command, value], trace, deadline)
             for trial in range(5):
-                if readback() == value:
+                if readback(deadline) == value:
                     return
                 if trial < 4:
-                    time.sleep(0.25)
+                    time.sleep(0.25 * 2 ** trial)
             raise ValueError(f"Simulator did not switch to {value}. See appearance log.")
 
-        previous = readback()
+        def configure(operation, *args):
+            try:
+                return operation(*args)
+            except (ValueError, OSError) as exc:
+                print("AEGIS_SIMULATOR_ERROR", exc, file=trace, flush=True)
+                print("AEGIS_SIMULATOR_ERROR", exc, flush=True)
+                raise
+
+        # Launch the ordinary suite first on a fresh hosted device. A cold simctl ui
+        # service must never prevent unrelated XCTest results from being captured.
+        previous = None
         try:
             status = 0
             if normal:
-                if previous != "light":
-                    change("light")
+                if not fresh:
+                    previous = configure(readback, time.monotonic() + 150)
+                    if previous != "light":
+                        configure(change, "light")
                 stream.write(b"AEGIS_APPEARANCE [normal]\n")
                 stream.flush()
+                print("Starting ordinary XCTest", file=trace, flush=True)
                 status = invoke(normal, False)
-            change("dark")
+                print(f"Ordinary XCTest exit={status}", file=trace, flush=True)
+            if previous is None:
+                previous = configure(readback, time.monotonic() + 150)
+            configure(change, "dark")
+            print("AEGIS_APPEARANCE_READY dark", file=trace, flush=True)
             stream.write(b"\nAEGIS_APPEARANCE [dark]\n" if normal else b"AEGIS_APPEARANCE [dark]\n")
             stream.flush()
             dark_status = invoke([DARK_TEST], True)
+            print(f"Dark XCTest exit={dark_status}", file=trace, flush=True)
             return status or dark_status
         finally:
-            change(previous)
+            if previous is not None:
+                configure(change, previous)
+                print("AEGIS_APPEARANCE_RESTORED", previous, file=trace, flush=True)
 
 
 def run(platforms, tests, *, segment=None):
@@ -121,7 +187,7 @@ def run(platforms, tests, *, segment=None):
         origin = dict(segment=segment, run=os.environ["GITHUB_RUN_ID"], attempt=os.environ["GITHUB_RUN_ATTEMPT"],
                       check_run=os.environ["CHECK_RUN_ID"], runner=os.environ["RUNNER_LABEL"])
     def read(*command):
-        return subprocess.check_output(command, text=True).strip()
+        return subprocess.check_output(command, stdin=subprocess.DEVNULL, text=True, timeout=90).strip()
     def gate(name, command, verify=None):
         log = out / (name + ".log")
         print("Running", name, flush=True)
@@ -139,7 +205,7 @@ def run(platforms, tests, *, segment=None):
             except ValueError as exc:
                 print("Evidence error:", exc, flush=True)
         return results[name] == "passed"
-    def suite(device, destination, action, signing, udid=None):
+    def suite(device, destination, action, signing, udid=None, *, fresh=False):
         def run_tests(stream):
             def invoke(methods, dark):
                 folder = result / "dark" if dark else result
@@ -153,7 +219,7 @@ def run(platforms, tests, *, segment=None):
                     exported = subprocess.call([sys.executable, "tools/export_photos.py", device, str(folder)])
                     return code or exported
                 return code
-            return ui_batches(device, tests, udid, stream, out / (device + "-appearance.log"), invoke)
+            return ui_batches(device, tests, udid, stream, out / (device + "-appearance.log"), invoke, fresh=fresh)
 
         def verify_suite(log):
             ui_passed(log, device, tests)
@@ -186,18 +252,19 @@ def run(platforms, tests, *, segment=None):
             ids = {d: "id=" + chosen[d]["udid"] for d in ios}
             if gate("ios-build", project + ["-destination", ids[ios[0]], "CODE_SIGNING_ALLOWED=NO", "build-for-testing"]):
                 for d in ios:
+                    udid, state = chosen[d]["udid"], chosen[d]["state"]
+                    boot_log = out / (d + "-boot.log")
+                    hosted = os.getenv("GITHUB_ACTIONS") == "true" or bool(os.getenv("CM_BUILD_ID"))
+                    fresh = hosted and state == "Shutdown"
                     try:
-                        if chosen[d]["state"] == "Shutdown":
-                            boot(chosen[d]["udid"], out / (d + "-boot.log"))
-                        suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO", chosen[d]["udid"])
+                        if state in ("Shutdown", "Booting"):
+                            boot(udid, boot_log)
+                        suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO", udid, fresh=fresh)
                     finally:
-                        # Release an idle simulator on disposable CI hosts before the next family.
-                        # Never shut down a developer's pre-existing device.
-                        if (os.getenv("GITHUB_ACTIONS") == "true" or os.getenv("CM_BUILD_ID")) and chosen[d]["state"] == "Shutdown":
-                            udid = chosen[d]["udid"]
-                            current = json.loads(read("xcrun", "simctl", "list", "devices", "-j"))["devices"]
-                            if any(x["udid"] == udid and x["state"] == "Booted" for x in current[runtime]):
-                                subprocess.run(["xcrun", "simctl", "shutdown", udid], check=True)
+                        # Never shut down a pre-existing device. Avoid a second, unbounded
+                        # discovery request and preserve any primary failure during cleanup.
+                        if fresh and not lifecycle(udid, boot_log, "shutdown", 60):
+                            results[d] = "failed"
     finally:
         check(git("rev-parse", "HEAD") == start, "Revision changed during verification")
         save(out, results, tests=tests, platforms=platforms, started_dirty=dirty, **origin)

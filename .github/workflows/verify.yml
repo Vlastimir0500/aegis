@@ -97,20 +97,30 @@ jobs:
           path: out
           if-no-files-found: error
           retention-days: 7
+      - name: Preserve failed native XCTest bundles
+        if: (failure() || cancelled()) && env.SEGMENT != 'engine'
+        uses: actions/upload-artifact@v7
+        timeout-minutes: 5
+        with:
+          name: xcresult-${{ github.sha }}-${{ github.run_attempt }}-${{ env.SEGMENT }}
+          path: build/results-*/**/*.xcresult/**
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
 
   regression:
     name: ${{ matrix.segment }}
     needs: plan
     if: needs.plan.outputs.focus != '[]'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
         segment: ${{ fromJSON(needs.plan.outputs.focus) }}
     env:
       SEGMENT: ${{ matrix.segment }}
-      LIMIT: 32
+      LIMIT: 42
     steps: *apple
 
   interaction:
@@ -118,7 +128,7 @@ jobs:
     needs: [plan, regression]
     if: needs.plan.outputs.ui != '[]'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 55
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -133,7 +143,7 @@ jobs:
     needs: [plan, regression]
     if: needs.plan.outputs.audit != '[]'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 98
+    timeout-minutes: 103
     strategy:
       fail-fast: false
       matrix:

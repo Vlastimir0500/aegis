@@ -29,6 +29,7 @@ struct MessageCheckView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     #if os(iOS)
+    @State private var passage = CGRect.null
     @Environment(\.horizontalSizeClass) private var horizontalClass
     private var stackSources: Bool { horizontalClass == .compact || typeSize >= .xLarge }
     #else
@@ -89,7 +90,7 @@ struct MessageCheckView: View {
     }
 
     private var page: some View {
-        Page {
+        Page(area: assessment == nil ? "entry" : "result") {
             if let assessment {
                 VStack(alignment: .leading, spacing: 20) {
                     result(assessment)
@@ -107,7 +108,23 @@ struct MessageCheckView: View {
                 editor.id("messageEntry")
             }
         }
+        #if os(iOS)
+        .scrollTargetBehavior(ReadingPosition(passage: assessment == nil ? .null : passage))
+        #endif
     }
+
+    #if os(iOS)
+    private struct ReadingPosition: ScrollTargetBehavior {
+        let passage: CGRect
+
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            target.rect.origin.y = MessageViewport.restingTop(
+                proposed: target.rect.minY, original: context.originalTarget.rect.minY,
+                passage: passage, height: context.containerSize.height,
+                contentHeight: context.contentSize.height)
+        }
+    }
+    #endif
 
     private var clearButton: some View {
         Button("Clear this message", action: clear)
@@ -219,7 +236,16 @@ struct MessageCheckView: View {
             .buttonStyle(QuietButtonStyle())
             .accessibilityIdentifier("readResult")
         if !a.cues.isEmpty || !a.links.isEmpty {
-            MarkedMessage(assessment: a, selected: selected).id("markedMessage")
+            MarkedMessage(assessment: a, selected: selected)
+                #if os(iOS)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("aegisPageContent"))
+                } action: { frame in
+                    passage = frame
+                }
+                .onDisappear { passage = .null }
+                #endif
+                .id("markedMessage")
         }
         if !a.cues.isEmpty {
             Text("Things to notice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -323,7 +349,7 @@ struct DrillView: View {
     private let detector = CueDetector()
 
     var body: some View {
-        Page {
+        Page(area: "drill") {
             if index < messages.count {
                 question(messages[index])
             } else if !messages.isEmpty {

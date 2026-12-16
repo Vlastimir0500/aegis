@@ -50,6 +50,35 @@ enum GeometryRegression {
         precondition(AuditPosition("aegisMobile:0:1933:0:86:20") == nil)
         precondition(AuditPosition("aegisMobile:0:1933:1074:86") == nil)
         precondition(AuditPosition("aegisMobile:-86:1080:1074:86:20")?.atBottom == false)
+        // 49739080711: the outgoing result and incoming recovery briefly
+        // coexisted. The destination subsequently replaced index zero.
+        let result = AuditAreas.parse("aegisArea:result|aegisMobile:-86:1933:1074:86:20")!
+        let recovery = AuditAreas.parse("aegisArea:recovery|aegisMobile:-86:850:1074:86:20")!
+        precondition(!AuditAreas.ready([result.0, recovery.0], for: "recovery"))
+        precondition(!AuditAreas.ready([result.0], for: "recovery"))
+        precondition(AuditAreas.ready([recovery.0], for: "recovery"))
+        precondition(!AuditAreas.ready(["steps", "steps"], for: "recovery-steps"))
+        precondition(AuditAreas.ready(["phone", "guide"], for: "launcher"))
+        precondition(!AuditAreas.ready(["guide"], for: "launcher"))
+        precondition(!AuditAreas.ready(["phone"], for: "unknown"))
+        precondition(AuditAreas.ready(["phone"], for: "payBill-5"))
+        precondition(!AuditAreas.ready(["phone"], for: "payBill-6"))
+        precondition(AuditAreas.parse("aegisArea:entry|aegisScroll:pending") == nil)
+        precondition(AuditAreas.parse("aegisArea:home|aegisScroll:0:809")?.1.end == 809)
+        // Observed 49739080711 glyph frame at offset 441 was y=55.5...104.5.
+        // At the top it is 410.5...459.5 in content coordinates, below a heading.
+        let passage = CGRect(x: 110, y: 366, width: 600, height: 109.5)
+        func resting(_ y: CGFloat, from old: CGFloat = 0, region: CGRect = passage) -> CGFloat {
+            MessageViewport.restingTop(proposed: y, original: old, passage: region,
+                                       height: 1074, contentHeight: 1933)
+        }
+        let settled = resting(441)
+        precondition(410.5 - 441 < 0 && 459.5 - 441 > 0)
+        precondition(settled == 366 && 410.5 - settled >= 0 && 459.5 - settled < 1074)
+        precondition(resting(410, from: settled) == passage.maxY)
+        precondition(resting(0) == 0 && resting(859) == 859 && resting(303) == 303)
+        precondition(resting(441, region: .null) == 441)
+        precondition(resting(441, region: CGRect(x: 0, y: 120, width: 500, height: 1100)) == 441)
         let short = AuditPosition("aegisScroll:0:0")!
         precondition(short.atTop && short.atBottom)
         print("Viewport and scroll progress regressions passed")

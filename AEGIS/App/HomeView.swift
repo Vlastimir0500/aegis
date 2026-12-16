@@ -23,7 +23,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Page(spacing: 24) {
+            Page(area: "home", spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What would you like to do?")
                         .fixedSize(horizontal: false, vertical: true)

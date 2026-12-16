@@ -151,6 +151,15 @@ def check_protection(path, reference=ROOT / "docs/results/protection.json"):
     check(load(path) == load(reference), "Protection replay differs from reference")
 
 
+def check_appearance(trace, device):
+    check("AEGIS_SIMULATOR_ERROR" not in trace and
+          re.findall(r"^AEGIS_APPEARANCE_READY (\w+)$", trace, re.M) == ["dark"] and
+          re.findall(r"^Dark XCTest exit=(-?\d+)$", trace, re.M) == ["0"] and
+          re.findall(r"^AEGIS_APPEARANCE_RESTORED (\w+)$", trace, re.M) in (["light"], ["dark"]) and
+          trace.index("AEGIS_APPEARANCE_READY") < trace.index("Dark XCTest exit=") <
+          trace.index("AEGIS_APPEARANCE_RESTORED"), f"Incomplete {device} simulator appearance evidence")
+
+
 def validate(folder, commit, kind):
     record = json.loads((folder / "record.json").read_text(encoding="utf8"))
     check(record["schema"] == 1 and record["commit"] == commit and record["clean"] is True and not record.get("started_dirty"),
@@ -193,10 +202,15 @@ def validate(folder, commit, kind):
                 check(log.count("AEGIS_APPEARANCE [dark]") == 1 and
                       log.count("AEGIS_APPEARANCE_DEVICE before=") == 1,
                       f"Missing isolated dark appearance on {device}")
-                check("AEGIS_AUDIT_START [check-strong selected]" in log,
-                      f"Missing selected-message contrast audit on {device}")
+                trace = folder / "segments" / ("focus-" + device) if segmented else folder
+                check_appearance((trace / (device + "-appearance.log")).read_text(encoding="utf8"), device)
+                for screen in ("check-strong", "dark-protection"):
+                    check(log.count(f"AEGIS_AUDIT_START [{screen} selected]") == 1 and
+                          log.count(f"AEGIS_PASSAGE [{screen} selected]") == 1,
+                          f"Missing selected-message contrast audit on {device} {screen}")
                 required.extend(["24-dark-home", "25-dark-message", "32-no-cues",
-                                 "38-largest-protection", "39-dark-protection", "40-marked-message"])
+                                 "38-largest-protection", "39-dark-protection", "40-marked-message",
+                                 "41-unselected-message", "42-dark-marked"])
             for shot in required:
                 pics = list((folder / device).glob(shot + "*.jpg"))
                 check(pics and all(p.read_bytes()[:3] == b"\xff\xd8\xff" for p in pics), f"Missing {device} {shot}")

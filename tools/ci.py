@@ -41,6 +41,10 @@ def classify(job, notes="", log=""):
         return "cancelled"
     if not job.get("steps") and not job.get("runner_name") and "not acquired by runner" in notes.lower():
         return "allocation"
+    if re.search(r"AEGIS_SIMULATOR_ERROR|TimeoutExpired:.*simctl", log, re.I):
+        if re.search(r"Test Case .* failed|\.swift:\d+.*error:|^AUDIT \[", log, re.M):
+            return "test and simulator failures"
+        return "toolchain or simulator"
     if re.search(r"Test Case .* failed|\.swift:\d+.*error:|^AUDIT \[", log, re.M):
         return "build or test failure"
     if re.search(r"No available runtime|Unexpected Apple toolchain|unavailable destination|failed to boot", log, re.I):
@@ -98,6 +102,8 @@ def status(run):
     reasons = [job_status(job) for job in causes or failed]
     if reasons and set(reasons) == {"allocation"}:
         return "allocation"
+    if "build or test failure" in reasons and "toolchain or simulator" in reasons:
+        return "test and simulator failures"
     return next((r for r in reasons if r != "allocation"), "undetermined")
 
 
@@ -116,7 +122,7 @@ def job_status(job):
         except subprocess.CalledProcessError:
             print("Job log unavailable. Checking uploaded artifacts.")
     lines = [s[-450:] for s in (notes + "\n" + log).splitlines()
-             if re.search(r"not acquired|error:|failed \(|^AUDIT |Error:|timed out", s, re.I)]
+             if re.search(r"not acquired|error:|failed \(|^AUDIT |Error:|timed out|AEGIS_SIMULATOR_ERROR", s, re.I)]
     if lines:
         print("\n".join(lines[-10:]))
     return classify(job, notes, log)

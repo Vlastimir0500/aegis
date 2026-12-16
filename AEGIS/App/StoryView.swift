@@ -50,7 +50,7 @@ struct StoryView: View {
     }
 
     private var message: some View {
-        Page {
+        Page(area: "storyMessage") {
             Text("Does Asha owe a delivery fee?")
                 .font(.largeTitle.bold())
                 .accessibilityAddTraits(.isHeader)
@@ -72,7 +72,7 @@ struct StoryView: View {
     }
 
     private var noticing: some View {
-        Page {
+        Page(area: "storyCues") {
             Text("Things to notice").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             CueList(cues: Self.cues)
             Text("The message alone cannot tell Asha who sent it. She can check the fee by a route she chooses.")
@@ -107,7 +107,7 @@ struct StoryView: View {
     private func between(_ run: Int) -> some View {
         let last = learner.records.last
         let alone = last?.stepsAlone ?? 0, total = last?.steps.count ?? 0
-        return Page {
+        return Page(area: "between") {
             Text(alone == total ? "You did that on your own." : alone == 0 ? "You found the way." : "\(alone) of \(total) steps were all yours.")
                 .font(.largeTitle.bold())
                 .accessibilityAddTraits(.isHeader)
@@ -127,7 +127,7 @@ struct StoryView: View {
         let finished = learner.records.count == Story.variations.count
         let last = learner.records.last
         let quiet = finished && trail.last?.allSatisfy { $0 == .independent } == true && last?.stepsAlone == last?.steps.count
-        return Page {
+        return Page(area: "finale") {
             Text(quiet ? "That phone was new to you, and you needed nothing from me."
                  : finished ? "Help stayed available. You decide when to ask for it."
                  : "The best help is the help you no longer need.")

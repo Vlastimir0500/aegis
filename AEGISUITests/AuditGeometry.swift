@@ -64,3 +64,56 @@ enum AuditGeometry {
             viewport.contains(CGPoint(x: target.midX, y: target.midY))
     }
 }
+
+/// A role remains constant as a gesture changes the measured offset.
+/// The entire inventory must belong to the destination, even during a push.
+enum AuditAreas {
+    static func prefix(_ role: String) -> String { "aegisArea:\(role)|" }
+
+    static func parse(_ id: String) -> (String, AuditPosition)? {
+        let parts = id.split(separator: "|", maxSplits: 1)
+        guard parts.count == 2, parts[0].hasPrefix("aegisArea:"),
+              let position = AuditPosition(String(parts[1])) else { return nil }
+        let role = String(parts[0].dropFirst("aegisArea:".count))
+        guard !role.isEmpty else { return nil }
+        return (role, position)
+    }
+
+    static func ready(_ roles: [String], for screen: String) -> Bool {
+        let expected: String
+        switch screen {
+        case "home", "home-with-trusted", "largest-home", "mac-home": expected = "home"
+        case "check-strong", "message-cues", "no-cues", "dark-protection", "largest-protection", "mac-check": expected = "result"
+        case "message-check", "example-options", "missing-message": expected = "entry"
+        case "recovery": expected = "recovery"
+        case "recovery-steps", "landscape-first-aid", "mac-first-aid": expected = "steps"
+        case "trusted-empty", "trusted-saved": expected = "trusted"
+        case "trusted-text-review": expected = "recipient"
+        case "protection": expected = "protection"
+        case "independence", "empty-progress": expected = "progress"
+        case "independence-explained": expected = "explanation"
+        case "settings", "mac-settings": expected = "settings"
+        case "story-message": expected = "storyMessage"
+        case "story-cues": expected = "storyCues"
+        case "story-between": expected = "between"
+        case "story-finale": expected = "finale"
+        case "drill", "drill-feedback": expected = "drill"
+        case "introduction": expected = "intro"
+        case "summary", "stopped": expected = "summary"
+        default:
+            let named = ["launcher", "launcher-demonstrated", "list", "keypad", "review", "confirmation",
+                         "story-correction", "story-help-repeated", "largest-keypad", "dark-message",
+                         "landscape-bill", "mac-guidance", "mac-list"]
+            let counts = ["videoCall": 5, "deliveryMessage": 5, "payBill": 5, "unfamiliarScreen": 3]
+            let step = screen.split(separator: "-")
+            if !named.contains(screen) {
+                guard step.count == 2, let limit = counts[String(step[0])],
+                      let number = Int(step[1]), (1...limit).contains(number) else { return false }
+            }
+            // Rehearsals have one scrolling phone, one combined page, or
+            // two independent areas. A lone guide is never a complete screen.
+            return roles == ["combined"] || roles == ["phone"] || roles.sorted() == ["guide", "phone"]
+        }
+        return roles == [expected]
+    }
+}

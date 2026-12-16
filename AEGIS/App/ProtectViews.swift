@@ -124,13 +124,16 @@ struct MarkedMessage: View {
             // The spoken element is the text itself. Keep the card margins
             // outside its frame and use opaque ink and paper for the glyphs.
             VStack(alignment: .leading, spacing: 0) {
-                Text(marked)
+                let words = marked
+                Text(words)
                     .font(.title3.weight(.medium))
                     .foregroundStyle(Color.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .background(Color.card)
                     .textSelection(.disabled)
                     .allowsHitTesting(false)
+                    .accessibilityLabel(Text(verbatim: String(words.characters)))
+                    .accessibilityValue(Text(verbatim: selected.map { "Selected sign. " + $0.title } ?? ""))
                     .accessibilityIdentifier("markedMessage")
             }
             .padding(16)
@@ -308,7 +311,7 @@ struct TrustedAction<Content: View>: View {
             .accessibilityLabel(Text(verbatim: channel == .call ? "Call \(person.name)" : "Ask \(person.name) by text"))
             .accessibilityHint("Review the name and number before you decide")
             .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) {
-                Page {
+                Page(area: "recipient") {
                     if let reviewing, app.preferences.trustedPeople.contains(reviewing),
                        let url = channel.destination(for: reviewing) {
                         Text(channel == .call ? "Review this call" : "Review this text")
@@ -391,7 +394,7 @@ struct TrustedPeopleView: View {
     private var draft: TrustedPerson { TrustedPerson(name: name.trimmingCharacters(in: .whitespaces), phone: phone) }
 
     var body: some View {
-        Page {
+        Page(area: "trusted") {
             Text("Someone to ask").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Choose someone you know. Use a number you already trust. The first person appears on Home. AEGIS stores their name and number here and never contacts them on its own.")
                 .font(.title3)
@@ -495,7 +498,7 @@ struct RecoveryView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Page {
+        Page(area: "recovery") {
             Text("Let’s take this one step at a time").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("You noticed something, which is the most important step. These tricks are made by professionals to catch careful people.")
                 .font(.title3)
@@ -546,7 +549,7 @@ struct RecoveryStepsView: View {
 
     var body: some View {
         let steps = mishap.steps
-        Page {
+        Page(area: "steps") {
             Text(mishap.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 8) {
                 let progress = "\(done.count) of \(steps.count) done"
@@ -660,7 +663,7 @@ struct ProtectionSetupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Page {
+        Page(area: "protection") {
             Text("Let your iPhone help too").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Use this guide on your iPhone. A checkmark records what you reviewed here. It does not change your settings. Options depend on your software, carrier and region.")
                 .font(.title3)

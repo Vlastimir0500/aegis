@@ -2,6 +2,42 @@
 
 **The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
+## Three-run root-cause matrix
+
+The [sequential run](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) stopped after 110 minutes at `4689ae8`. The [first parallel run](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845) took 13 minutes 52 seconds at `d300648`. The [next parallel run](https://github.com/Vlastimir0500/aegis/actions/runs/49739080711) took 14 minutes 9 seconds at `4caa0a7`. The short runs stopped before full qualification. Their times cannot predict full-suite duration.
+
+| Failure and category | Previous evidence and attempted fix | Evidence at 4caa0a7 | Required retest |
+|---|---|---|---|
+| Mac clicks and framing, XCTest | Empty application bounds and offscreen story controls. Use the window and require a hittable center. | Both focused tests passed again. All 16 Mac screenshots match the previous run byte for byte. | Preserve window framing. Run all 11 Mac cases, including all six audit checkpoints. |
+| Excess scrolling, XCTest | The first scan relied on accessible descendants. Its replacement added bar insets to the already usable container. iPhone stopped at 0/121 and iPad at 859/965. | iPad raw content 1933 minus usable height 1074 gave 859. The same sweep now reached 0, 441 and 859. | Retain the fixed geometry. The iPhone case did not run. Recheck that short page and the software keyboard on iPhone. |
+| Dark appearance, simulator and harness | Changing XCTest device style before or after launch still yielded light Home. The next attempt used a separate dark process. | iPhone boot finished after 91 seconds, including 67 seconds of migration. The initial appearance read timed out at 30 seconds. No UI test began. The cause inside CoreSimulator is unknown. | Run ordinary tests first on fresh CI devices, bound service polling, check the requested and observed style and actual SwiftUI heading. Fail on timeout or unverified restoration. |
+| Marked text, SwiftUI layout and accessibility | The earlier checker had contrast issues even at a fully visible position. At d300648 the unselected message crossed the navigation boundary. Strengthening the font and separating card padding reduced the AX frame from 81 to 49 points. | The 441-point stop still cut through the text. The selected passage was fully visible with no finding. The color measurements below do not resolve the audit. | Keep short passages together at rest, retain free scrolling for long passages, check geometry at each stop, and audit both unselected and selected states on both appearances. |
+| Missing index, XCTest navigation | Positional queries assumed the same scroll-view count after an audit. | iPad lines 505–531 show the outgoing result and incoming recovery together. Their content heights were 1933 and 850. Only the 850-point page remained at the second query. | Wait for the destination control and departing control. Require two matching snapshots for the intended roles, then query those roles anew. Test the transition and genuine two-pane rehearsal separately. |
+| Lost evidence, CI | The original timeout interrupted iPad. Parallel jobs kept logs and selected images, but omitted raw test bundles. | Seven artifacts, eight executed jobs, no uploaded `.xcresult`. The iPhone job had no test results to export. | Preserve available failed XCTest bundles separately by SHA, attempt and segment. Each appearance invocation needs its own successful summary. Never qualify from failed, skipped or partial groups. |
+
+### Contrast and message geometry
+
+The [latest Apple artifact](https://github.com/Vlastimir0500/aegis/actions/runs/49739080711/artifacts/16971612846) has SHA-256 `51e8fbaa21b993fdfea72b9ae0cc3a592bcb3fb092f48929ab85d9c9dd6246f3`. At line 393 in `ipad.log`, the AX text spans 55.5–104.5 points and the bar ends at 86. The obstruction covers 30.5 of 49 points (62%). The background above the boundary is toolbar paper. No claim about Apple’s internal contrast algorithm follows from that observation.
+
+The following ratios use the committed sRGB assets. The static gate checks normal text before rounding against the [4.5 to 1 threshold](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Check [non-color cues](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) separately.
+
+| Foreground and surface | Light | Dark | Light high contrast | Dark high contrast |
+|---|---:|---:|---:|---:|
+| Ink on card | 16.48 | 13.86 | 18.76 | 17.65 |
+| Ink on paper | 14.86 | 16.07 | 21.00 | 21.00 |
+| Ink on soft accent | 13.93 | 12.26 | 19.00 | 16.39 |
+| Ink on soft caution | 14.60 | 12.80 | 19.58 | 17.02 |
+| Ink on soft alert | 13.85 | 13.65 | 18.95 | 17.92 |
+| Quiet ink on card | 7.61 | 8.52 | 11.44 | 13.40 |
+| Quiet ink on paper | 6.86 | 9.88 | 12.81 | 15.94 |
+| Alert on card | 7.43 | 7.88 | 9.22 | 11.49 |
+| Accent on card | 7.61 | 8.90 | 9.70 | 13.07 |
+| Accent on paper | 6.86 | 10.32 | 10.86 | 15.56 |
+
+Sampling the visible line in `audit-check-strong-0-1.jpg` gave about 17.42 to 1 against nearby white. The two selected regions of `40-marked-message.jpg` measured about 14.77 and 14.92 to 1. These are estimates from dark stroke pixels in resized, compressed screenshots. Neither dark nor increased-contrast rendering is demonstrated by these JPEGs. The soft alert fill against the card is only 1.19 in light and 1.02 in dark. The app also uses bold emphasis, underlining, an outlined selected cue with a changed icon, selected traits and an explicit spoken selection value.
+
+On iOS, [SwiftUI scroll targeting](https://developer.apple.com/documentation/swiftui/scrolltargetbehavior) adjusts a proposed resting point only if it cuts through a short passage. A subsequent gesture can move beyond it. Passages taller than a third of the viewport keep their natural scroll behavior. The automated drag and the original Apple audit are unchanged. Confirm that continuing past, reversing direction and scrolling at the largest text size all remain comfortable. Check the spoken result on actual VoiceOver hardware before any compliance claim.
+
 ## Focused mobile regressions on d300648
 
 [Run 49696232845](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845) took 13 minutes 52 seconds on 16 December 2026. The engine passed 128 tests, both Mac regressions passed and Linux verification passed. The two simulator builds succeeded. The iPad launcher audit passed. Both iPhone methods and the iPad protection method failed. The remaining interaction and accessibility matrices never ran. This is a focused result, not full device qualification.

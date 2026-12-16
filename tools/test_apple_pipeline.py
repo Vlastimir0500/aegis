@@ -31,6 +31,8 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("testAuditMac", jobs["audit-mac"])
         self.assertIn("testDarkAppearance", jobs["focus-iphone"])
         self.assertIn("testAuditProtection", jobs["focus-ipad"])
+        self.assertIn("testDarkAppearance", jobs["focus-ipad"])
+        self.assertIn("testAuditProtection", jobs["focus-iphone"])
 
     def test_filtered_requests_never_expand_to_other_jobs(self):
         jobs = parts(["mac", "ipad"], ["testDrill"])
@@ -48,7 +50,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(evidence.ui_passed(log, "iphone"), evidence.names("iphone"))
         for wrong in (log.replace("0 failures", "1 failure", 1),
                       log.replace("focus-iphone", "audit-iphone"),
-                      log.replace("Executed 2 tests", "Executed 0 tests", 1),
+                      log.replace(f"Executed {len(jobs['focus-iphone'])} tests", "Executed 0 tests", 1),
                       log + pieces[0], "".join(pieces[:-1]), log + "AUDIT [home] contrast"):
             with self.assertRaises(ValueError):
                 evidence.ui_passed(wrong, "iphone")
@@ -116,6 +118,23 @@ class PipelineTests(unittest.TestCase):
             p.write_text(json.dumps({**record, "files": evidence.manifest(p.parent)}))
             with self.assertRaisesRegex(ValueError, "expected iOS"):
                 verify()
+
+    def test_appearance_evidence_requires_successful_run_and_restoration(self):
+        good = "AEGIS_APPEARANCE_READY dark\nDark XCTest exit=0\nAEGIS_APPEARANCE_RESTORED light\n"
+        evidence.check_appearance(good, "iphone")
+        for bad in ("", good.replace("READY dark", "READY light"), good.replace("exit=0", "exit=65"),
+                    good.split("AEGIS_APPEARANCE_RESTORED")[0], good + "AEGIS_SIMULATOR_ERROR timeout",
+                    good + good, "\n".join(reversed(good.splitlines()))):
+            with self.assertRaises(ValueError):
+                evidence.check_appearance(bad, "ipad")
+
+    def test_simctl_timeouts_are_not_xctest_or_allocation_failures(self):
+        job = dict(conclusion="failure", steps=[1])
+        for log in ("subprocess.TimeoutExpired: Command '['xcrun', 'simctl', 'ui', '123', 'appearance']' timed out after 30 seconds",
+                    "AEGIS_SIMULATOR_ERROR bootstatus timeout"):
+            self.assertEqual(ci.classify(job, log=log), "toolchain or simulator")
+        self.assertEqual(ci.classify(job, log="AEGISUITests.swift:99: error: Failed to get matching snapshot"),
+                         "build or test failure")
 
     def test_truncated_captures_block_qualification(self):
         with TemporaryDirectory() as tmp:

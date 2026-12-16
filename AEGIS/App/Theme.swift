@@ -94,6 +94,7 @@ struct Card<Content: View>: View {
 
 /// A scrolling page with a comfortable reading width on every device.
 struct Page<Content: View>: View {
+    var area: String
     var spacing: CGFloat = 20
     @ViewBuilder var content: Content
 
@@ -103,8 +104,11 @@ struct Page<Content: View>: View {
                 .padding(20)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                #if os(iOS)
+                .coordinateSpace(name: "aegisPageContent")
+                #endif
         }
-        .solidEdges()
+        .solidEdges(area)
         .background(Color.paper.ignoresSafeArea())
         .foregroundStyle(Color.ink)
     }
@@ -114,6 +118,7 @@ struct Page<Content: View>: View {
 /// changes only the automation identifier. It never moves content, overrides
 /// spoken values, adds controls or excludes an element from an audit.
 private struct ScrollDiagnostics: ViewModifier {
+    let area: String
     @State private var metrics = "aegisScroll:pending"
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -140,7 +145,7 @@ private struct ScrollDiagnostics: ViewModifier {
                 } action: { _, value in
                     metrics = value
                 }
-                .accessibilityIdentifier(metrics)
+                .accessibilityIdentifier("aegisArea:\(area)|\(metrics)")
         } else {
             content
         }
@@ -150,16 +155,16 @@ private struct ScrollDiagnostics: ViewModifier {
 extension View {
     /// Keeps words readable where a scrolling page meets the bars. The system
     /// default shows them blurred or faded.
-    @ViewBuilder func solidEdges() -> some View {
+    @ViewBuilder func solidEdges(_ area: String) -> some View {
         #if os(iOS)
         let solid = toolbarBackground(Color.paper, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
         #else
         let solid = self
         #endif
         if #available(iOS 26, macOS 26, *) {
-            solid.scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics())
+            solid.scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics(area: area))
         } else {
-            solid.modifier(ScrollDiagnostics())
+            solid.modifier(ScrollDiagnostics(area: area))
         }
     }
 }

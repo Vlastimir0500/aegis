@@ -41,7 +41,7 @@ struct RehearsalView: View {
                                 }
                             }
                             .accessibilityLabel("Practice guidance")
-                            .solidEdges()
+                            .solidEdges("guide")
                             .id(model.session.stepIndex)
                             if pinLeave { leaveButton }
                         }
@@ -106,7 +106,7 @@ struct RehearsalView: View {
             }
             .accessibilityLabel("Practice phone")
             .scrollBounceBehavior(.basedOnSize)
-            .solidEdges()
+            .solidEdges("phone")
             .onChange(of: model.session.stepIndex) { scroll(proxy, to: "phoneTop", anchor: .top) }
             .onChange(of: model.helpTarget) { _, id in scroll(proxy, to: id, anchor: .center) }
         }
@@ -123,7 +123,7 @@ struct RehearsalView: View {
                 .padding(16)
             }
             .accessibilityLabel("Practice guidance and phone")
-            .solidEdges()
+            .solidEdges("combined")
             .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
             .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
             .onChange(of: model.helpTarget) { _, id in
@@ -254,7 +254,7 @@ struct RehearsalFlow: View {
         let variation = next
         let rehearsal = ScenarioLibrary.make(scenario, variation)
         let practiced = app.learner.practiced[scenario] ?? []
-        return Page {
+        return Page(area: "intro") {
             Image(systemName: scenario.symbol).font(.system(size: 52)).foregroundStyle(Color.aegis).accessibilityHidden(true)
             Text(rehearsal.introduction).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text("This is a practice phone. No money moves and no messages are sent. You can stop or ask for help at any step.")
@@ -298,7 +298,7 @@ struct SummaryView: View {
     }
 
     var body: some View {
-        Page {
+        Page(area: "summary") {
             Text(verbatim: headline)
                 .font(.largeTitle.bold())
                 .fixedSize(horizontal: false, vertical: true)

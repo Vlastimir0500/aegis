@@ -21,7 +21,7 @@ Use a clean Mac checkout and run `bash tools/verify.sh`. Each run selects an ava
 
 A push to `dev` starts Verify on the public repository. Use `python tools/ci.py --branch dev` to follow the matching SHA. The watcher allows time for GitHub to index the run. Before using `--dispatch` for a manual run, check that no matching run already exists. The option `--portable` starts the separate Linux-only workflow. The default workflow includes its own Linux job.
 
-1. A Linux plan job pins the revision and partitions the test methods. The engine and three device regression groups can run independently. Mac checks the independent story and protection flow. iPhone checks dark appearance and message results. iPad checks the launcher and protection.
+1. A Linux plan job pins the revision and partitions the test methods. The engine and three device regression groups can run independently. Mac checks the independent story and protection flow. Both mobile devices check protection and isolated dark appearance. iPhone also checks message results. iPad also checks the launcher.
 2. After focused checks succeed, separate interaction and accessibility jobs run the remaining methods for each device. Every method belongs to exactly one segment. Simulator jobs wait for OS boot. A failing sibling does not cancel a running matrix entry.
 3. Each segment uploads its own logs and available photos, including on failures. The screenshot job indexes original JPEGs and binds them to the run, SHA and attempt. Qualification checks the Linux result, original logs, method sets, check-run IDs, toolchain, runtime, device family and image hashes. The final archive is named `apple-SHA-ATTEMPT`. A failed run may have partial logs without a qualification record.
 4. Run `python tools/ci.py --failed-from PATH` to target failed completed cases on a corrected commit. Interrupted tests are listed separately. Only confirmed runner allocation failures merit bounded automatic retry. The watcher never retries failed assertions automatically. Filtered diagnostics cannot qualify a release.
@@ -31,6 +31,12 @@ A push to `dev` starts Verify on the public repository. Use `python tools/ci.py 
 The previous [sequential run](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) started its engine at 12:12:35 UTC, iPhone at 12:19:56 and iPad at 13:20:30. The job was cancelled at 14:02:36. Investigate status across jobs and attempts before manually rerunning anything. The [accessibility report](ACCESSIBILITY_REPORT.md) gives device-level findings.
 
 A diagnostic with `python tools/ci.py --runner macos-26-intel --platforms mac --tests testDrill` uses a different pool. For other hosts and a schema-checked Codemagic configuration, see [native options](NATIVE_OPTIONS.md). No paid capacity is requested.
+
+## Simulator readiness and diagnostics
+
+After [run 49739080711](https://github.com/Vlastimir0500/aegis/actions/runs/49739080711), the harness waits up to 360 seconds for boot. It runs ordinary XCTest first on a freshly started hosted device. The simulator appearance service gets up to three attempts on timeouts or recognized transient errors with one and two seconds of backoff. A command may take at most 60 seconds within its 150-second phase. Readiness, XCTest exit and restoration must be recorded. Tests and assertions are never retried by this logic. Only a hosted device started for the job is shut down.
+
+The workflow uploads failed result bundles under `xcresult-SHA-ATTEMPT-SEGMENT` when Xcode produced them. Open the downloaded `.xcresult` in Xcode. These diagnostics expire after seven days. The ordinary logs and images remain a separate, smaller artifact. A simulator error before an XCTest launch can have no bundle. The earlier run retained none.
 
 ## What ran
 

@@ -325,6 +325,23 @@ final class AEGISUITests: XCTestCase {
     private func auditPosition(_ screen: String, location: String) throws -> Bool {
         print("AEGIS_AUDIT_START [\(screen) \(location)]")
         var found = 0
+        #if os(iOS)
+        if screen == "check-strong" || screen == "dark-protection" {
+            let message = app.staticTexts["markedMessage"].firstMatch
+            if message.exists {
+                let frame = message.frame
+                let area = try scrollArea("result")
+                let view = viewport(of: area)
+                print("AEGIS_PASSAGE [\(screen) \(location)] \(frame) in \(view)")
+                if frame.minY < view.minY - 1 && frame.maxY > view.minY + 1 && frame.height < view.height / 3 {
+                    print("AUDIT [\(screen) \(location)] short message crosses the top of the viewport")
+                    photo("audit-occluded-\(screen)-\(location)")
+                    XCTFail("The navigation bar obscures part of the short message")
+                    found += 1
+                }
+            }
+        }
+        #endif
         do {
             try app.performAccessibilityAudit { issue in
                 let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
@@ -372,35 +389,61 @@ final class AEGISUITests: XCTestCase {
         case stalled(String, Int, Int), missedInterval(String, Int, Int), limit(String, Int)
     }
 
-    /// The identifier reports the view's own offset, independent of moving
-    /// scroll indicators and of changes to the underlying AX tree.
-    private func position(_ index: Int) throws -> AuditPosition {
-        for _ in 0..<8 {
-            let id = app.scrollViews.element(boundBy: index).identifier
-            if let reading = AuditPosition(id) {
-                #if os(iOS)
-                print("AEGIS_MEASURE [\(index)] \(id)")
-                #endif
-                return reading
+    /// Read all roles from one immutable hierarchy. During a navigation push,
+    /// the old and new pages can both be present in the first snapshot.
+    private func inventory() throws -> [String] {
+        var roles: [String] = []
+        var nodes = [try app.snapshot()]
+        while let node = nodes.popLast() {
+            if node.elementType == .scrollView {
+                roles.append(AuditAreas.parse(node.identifier)?.0 ?? "pending")
             }
-            Thread.sleep(forTimeInterval: 0.12)
+            nodes.append(contentsOf: node.children)
         }
-        throw SweepError.unavailableGeometry(index)
+        return roles.sorted()
+    }
+
+    private func waitForAreas(_ screen: String) throws -> [String] {
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        var previous: [String]?
+        repeat {
+            let roles = try inventory()
+            if AuditAreas.ready(roles, for: screen) && roles == previous { return roles }
+            if roles != previous { print("AEGIS_AREAS [\(screen)] \(roles)") }
+            previous = roles
+            if !AuditAreas.ready(roles, for: screen) { Thread.sleep(forTimeInterval: 0.1) }
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        throw SweepError.missingArea(screen)
+    }
+
+    private func scrollArea(_ role: String) throws -> XCUIElement {
+        let matches = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH %@", AuditAreas.prefix(role)))
+        guard matches.count == 1 else { throw SweepError.missingArea(role) }
+        return matches.firstMatch
+    }
+
+    private func position(_ role: String, _ index: Int) throws -> AuditPosition {
+        let id = try scrollArea(role).identifier
+        guard let (found, reading) = AuditAreas.parse(id), found == role else {
+            throw SweepError.unavailableGeometry(index)
+        }
+        print("AEGIS_MEASURE [\(index)] \(id)")
+        return reading
     }
 
     /// Measure progress across audits too. If a Dynamic Type pass resets a
     /// scroll position, seek back through the already audited interval.
     private func audit(_ screen: String) throws {
-        let count = app.scrollViews.count
         do {
-            guard count > 0 else { throw SweepError.missingArea(screen) }
-            let opened = try (0..<count).map { try position($0) }
+            let roles = try waitForAreas(screen)
+            let count = roles.count
+            let opened = try roles.enumerated().map { try position($0.element, $0.offset) }
             var clean = try auditPosition(screen, location: "opened")
-            for index in 0..<count {
-                let area = app.scrollViews.element(boundBy: index)
-                let view = viewport(of: area)
+            guard try inventory() == roles else { throw SweepError.missingArea(screen) }
+            for (index, role) in roles.enumerated() {
+                let view = try viewport(of: scrollArea(role))
                 guard !view.isNull else { throw SweepError.invalidViewport(view) }
-                var current = try position(index)
+                var current = try position(role, index)
                 var moves = 0
                 // A reset can require extra gestures, never extra receipts.
                 func move(down: Bool) throws {
@@ -408,8 +451,9 @@ final class AEGISUITests: XCTestCase {
                     let before = current
                     for attempt in 0..<2 {
                         moves += 1
+                        let area = try scrollArea(role)
                         drag(area, in: view, down: down, alternate: attempt == 1)
-                        current = try position(index)
+                        current = try position(role, index)
                         let delta = down ? current.y - before.y : before.y - current.y
                         if delta > AuditPosition.tolerance { return }
                     }
@@ -426,7 +470,7 @@ final class AEGISUITests: XCTestCase {
                 print("AEGIS_OFFSET [\(screen) \(index)] \(last.y)/\(last.end) height=\(Int(view.height.rounded(.up)))")
                 while !last.atBottom {
                     guard positions < 40 else { throw SweepError.limit(screen, index) }
-                    current = try position(index)
+                    current = try position(role, index)
                     while current.y <= last.y + AuditPosition.tolerance, !current.atBottom {
                         try move(down: true)
                     }
@@ -442,7 +486,7 @@ final class AEGISUITests: XCTestCase {
                 }
                 print("AUDITED [\(screen)] area \(index + 1): \(positions) positions")
             }
-            guard app.scrollViews.count == count else { throw SweepError.missingArea(screen) }
+            guard try inventory() == roles else { throw SweepError.missingArea(screen) }
             if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }
         } catch {
             print("AUDIT [\(screen)] incomplete scroll coverage: \(error)")
@@ -550,6 +594,7 @@ final class AEGISUITests: XCTestCase {
     func testAuditProtection() throws {
         continueAfterFailure = true
         launch()
+        XCTAssertTrue(app.staticTexts["lightHome"].waitForExistence(timeout: 10))
         tap("checkMessage"); tap("showExamples"); try audit("example-options")
         tap("showExamples"); tap("messageText")
         app.typeText("Hi, this is the fraud team at your bank. Reply with the 6-digit code at paypa1.com/verify now and don't tell anyone.")
@@ -559,15 +604,23 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         XCTAssertTrue(text("markedMessage").contains("Reply with the 6-digit code"))
         XCTAssertFalse(app.links["markedMessage"].exists)
+        try photo("41-unselected-message", showing: "markedMessage")
         try audit("check-strong")
         tap("cue-credentials")
         XCTAssertTrue(app.buttons["cue-credentials"].isSelected)
         try photo("40-marked-message", showing: "markedMessage")
         let area = app.scrollViews.containing(.any, identifier: "markedMessage").firstMatch
         XCTAssertTrue(viewport(of: area).contains(message.frame), "The entire selected passage must be visible")
+        XCTAssertTrue((app.staticTexts["markedMessage"].firstMatch.value as? String)?.contains("Selected sign") == true)
         XCTAssertTrue(try auditPosition("check-strong", location: "selected"))
-        tap("openRecovery"); try audit("recovery")
-        tap("mishap-stillTalking"); try audit("recovery-steps")
+        tap("openRecovery")
+        XCTAssertTrue(app.buttons["mishap-stillTalking"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["openRecovery"].waitForNonExistence(timeout: 10))
+        try audit("recovery")
+        tap("mishap-stillTalking")
+        XCTAssertTrue(app.buttons["step-0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["mishap-stillTalking"].waitForNonExistence(timeout: 10))
+        try audit("recovery-steps")
         goBack(); goBack(); goBack()
         tap("trusted"); try audit("trusted-empty")
         tap("trustedName"); app.typeText("Maria")
@@ -663,6 +716,14 @@ final class AEGISUITests: XCTestCase {
         tap("checkMessage"); tap("showExamples"); tap("example-m02"); tap("look")
         try photo("39-dark-protection", showing: "concernTitle")
         try audit("dark-protection")
+        tap("cue-link")
+        XCTAssertTrue(app.buttons["cue-link"].isSelected)
+        try photo("42-dark-marked", showing: "markedMessage")
+        let darkMessage = app.staticTexts["markedMessage"].firstMatch
+        let darkArea = try scrollArea("result")
+        XCTAssertTrue(viewport(of: darkArea).contains(darkMessage.frame))
+        XCTAssertTrue((darkMessage.value as? String)?.contains("Selected sign") == true)
+        XCTAssertTrue(try auditPosition("dark-protection", location: "selected"))
         goBack()
         tap("deliveryMessage"); tap("begin"); waitForHelp(); photo("25-dark-message")
         try audit("dark-message")
