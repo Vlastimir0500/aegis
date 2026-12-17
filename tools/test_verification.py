@@ -9,6 +9,30 @@ from native import devices
 
 
 class VerificationTests(unittest.TestCase):
+    def test_iphone_message_audit_requires_each_group_at_each_stop(self):
+        from evidence import check_phone_results
+        lines = []
+        for page in ("check-strong", "dark-protection", "no-cues", "message-cues", "largest-protection"):
+            stops = ["opened", "0-1"]
+            if page in ("check-strong", "dark-protection"):
+                stops.append("selected")
+            for stop in stops:
+                key = f"{page} {stop}"
+                lines.extend([f"AEGIS_AUDIT_START [{key}]", f"AEGIS_CUE_HEADING [{key}]"])
+                for phase in ("contrast", "remaining", "dynamicType"):
+                    lines.extend([f"AEGIS_AX_BEGIN [{key} {phase}]", f"AEGIS_AX_END [{key} {phase}] seconds=1"])
+            lines.append(f"AUDITED [{page}] area 1: 2 positions")
+        log = "\n".join(lines)
+        check_phone_results(log)
+        end = "AEGIS_AX_END [dark-protection 0-1 contrast]"
+        expired = "AEGIS_AX_TIMEOUT [dark-protection 0-1 contrast] code=-56\n"
+        check_phone_results(log.replace(end, expired + end))
+        for old, new in ((end, expired), (end, expired * 2 + end), (" remaining]", " contrast]"),
+                         (" dynamicType]", "]"), ("AEGIS_CUE_HEADING", "missing"),
+                         ("0-1", "0-2"), ("2 positions", "3 positions")):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                check_phone_results(log.replace(old, new, 1))
+
     def test_every_audit_must_report_success_once(self):
         from evidence import checkpoints, audit_passed
         for platform in ("mac", "iphone", "ipad"):

@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 /// Drives the real app. Each test attaches screenshots as evidence.
 @MainActor
@@ -37,7 +40,7 @@ final class AEGISUITests: XCTestCase {
             }
             guard inScroll, !view.isNull, attempt < 20 else { break }
             let down = frame.isEmpty || frame.midY > view.midY
-            drag(owner, in: view, down: down)
+            drag(owner, in: view, down: down, afterTyping: afterTyping)
         }
         guard reached else {
             photo("audit-unreachable-\(id)")
@@ -88,16 +91,21 @@ final class AEGISUITests: XCTestCase {
     private func viewport(of area: XCUIElement, afterTyping: Bool = false) -> CGRect {
         var barFrame: CGRect?
         var keyboardFrame: CGRect?
+        var typingPosition: AuditPosition?
         #if os(iOS)
         let bar = app.navigationBars.firstMatch
         if bar.exists { barFrame = bar.frame }
         if afterTyping {
             let keyboard = app.keyboards.firstMatch
             if keyboard.exists { keyboardFrame = keyboard.frame }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                typingPosition = AuditAreas.parse(area.identifier)?.1
+                guard typingPosition?.mobile != nil else { return .null }
+            }
         }
         #endif
         return AuditGeometry.viewport(area: area.frame, window: windowFrame, bar: barFrame,
-                                      keyboard: keyboardFrame) ?? .null
+                                      keyboard: keyboardFrame, typingPosition: typingPosition) ?? .null
     }
 
     /// Static addresses deliberately reject taps. Reveal the actual words
@@ -328,11 +336,27 @@ final class AEGISUITests: XCTestCase {
         #if os(iOS)
         if screen == "check-strong" || screen == "dark-protection" {
             let message = app.staticTexts["markedMessage"].firstMatch
+            if UIDevice.current.userInterfaceIdiom == .phone && (location == "opened" || location == "selected") {
+                XCTAssertTrue(message.exists, "The message must be accessible together with the warning heading")
+            }
             if message.exists {
                 let frame = message.frame
                 let area = try scrollArea("result")
                 let view = viewport(of: area)
                 print("AEGIS_PASSAGE [\(screen) \(location)] \(frame) in \(view)")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    let heading = app.staticTexts["Things to notice"].firstMatch
+                    let bounds = heading.exists ? heading.frame : CGRect.null
+                    print("AEGIS_CUE_HEADING [\(screen) \(location)] \(bounds) in \(view)")
+                    let required = location == "opened" || location == "selected"
+                    let behindBar = !bounds.isEmpty && bounds.minY < view.minY - 1 &&
+                        bounds.maxY > area.frame.minY + 1
+                    if behindBar || (required && (bounds.isEmpty || !view.contains(bounds))) {
+                        photo("audit-heading-\(screen)-\(location)")
+                        XCTFail("The warning heading is missing or obscured by navigation")
+                        found += 1
+                    }
+                }
                 if frame.minY < view.minY - 1 && frame.maxY > view.minY + 1 && frame.height < view.height / 3 {
                     print("AUDIT [\(screen) \(location)] short message crosses the top of the viewport")
                     photo("audit-occluded-\(screen)-\(location)")
@@ -342,19 +366,56 @@ final class AEGISUITests: XCTestCase {
             }
         }
         #endif
-        do {
-            try app.performAccessibilityAudit { issue in
-                let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
-                let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
-                    .replacingOccurrences(of: "\n", with: " ")
-                print("AUDIT [\(screen) \(location)] \(detail)")
-                found += 1
-                return false
+        var batches: [(String, XCUIAccessibilityAuditType)] = [("all", .all)]
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone && AuditAreas.ready(["result"], for: screen) {
+            // The AX service can expire before XCTest's own waiter. Separate
+            // contrast from the remaining work and run resizing last. Each
+            // request must complete, and the union must still be exactly .all.
+            let separate: XCUIAccessibilityAuditType = [.contrast, .dynamicType]
+            batches = [("contrast", .contrast), ("remaining", .all.subtracting(separate)),
+                       ("dynamicType", .dynamicType)]
+            XCTAssertEqual(batches.reduce(XCUIAccessibilityAuditType()) { $0.union($1.1) }, .all)
+        }
+        #endif
+        for (name, types) in batches {
+            let started = ProcessInfo.processInfo.systemUptime
+            if batches.count > 1 { print("AEGIS_AX_BEGIN [\(screen) \(location) \(name)]") }
+            @MainActor func request() throws {
+                try app.performAccessibilityAudit(for: types) { issue in
+                    let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
+                    let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
+                        .replacingOccurrences(of: "\n", with: " ")
+                    print("AUDIT [\(screen) \(location)] \(detail)")
+                    found += 1
+                    return false
+                }
             }
-        } catch {
-            print("AUDIT [\(screen) \(location)] audit interrupted: \(error)")
-            photo("audit-interrupted-\(screen)-\(location)")
-            throw error
+            do {
+                let before = name == "contrast" ? try scrollArea("result").identifier : nil
+                do {
+                    try request()
+                } catch {
+                    // The AX service returned -56 in 15s despite a 65s XCTest
+                    // budget. Keep the interruption and permit one new request
+                    // only on the unchanged iPhone result, with no gestures.
+                    guard let before, app.state == .runningForeground,
+                          let after = try? scrollArea("result").identifier,
+                          AuditAreas.sameContrastRequest(error: error as NSError, findings: found,
+                                                         before: before, after: after) else { throw error }
+                    print("AEGIS_AX_TIMEOUT [\(screen) \(location) \(name)] code=-56 \(before)")
+                    photo("audit-timeout-\(screen)-\(location)")
+                    try request()
+                }
+            } catch {
+                print("AUDIT [\(screen) \(location)] audit interrupted during \(name): \(error)")
+                photo("audit-interrupted-\(screen)-\(location)")
+                throw error
+            }
+            if batches.count > 1 {
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                print("AEGIS_AX_END [\(screen) \(location) \(name)] seconds=\(elapsed)")
+            }
         }
         if found > 0 { photo("audit-\(screen)-\(location)") }
         return found == 0
@@ -495,18 +556,22 @@ final class AEGISUITests: XCTestCase {
         }
     }
 
-    private func drag(_ area: XCUIElement, in view: CGRect, down: Bool, alternate: Bool = false) {
+    private func drag(_ area: XCUIElement, in view: CGRect, down: Bool, alternate: Bool = false,
+                      afterTyping: Bool = false) {
         #if os(macOS)
         let amount = min(180, view.height * 0.45)
         area.scroll(byDeltaX: 0, deltaY: down ? -amount : amount)
         #else
         let frame = area.frame
+        let typing = afterTyping && UIDevice.current.userInterfaceIdiom == .phone
+        let startX = AuditGeometry.dragX(in: view, typingOnPhone: typing, alternate: alternate)
         func point(_ fraction: CGFloat) -> XCUICoordinate {
-            let x = (view.minX + view.width * (alternate ? 0.72 : 0.25) - frame.minX) / frame.width
+            let x = (startX - frame.minX) / frame.width
             let y = (view.minY + view.height * fraction - frame.minY) / frame.height
             return area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
         }
         let low = point(0.73), high = point(0.31)
+        if typing { print("AEGIS_TYPING_DRAG viewport=\(view) x=\(startX)") }
         (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low,
                                   withVelocity: .default, thenHoldForDuration: 0.3)
         #endif

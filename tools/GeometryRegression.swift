@@ -22,6 +22,26 @@ enum GeometryRegression {
         let resized = CGRect(x: 0, y: 112, width: 402, height: 405)
         precondition(AuditGeometry.viewport(area: resized, window: phone, bar: bar, keyboard: keyboard) == resized)
         precondition(AuditGeometry.viewport(area: phone, window: phone, bar: bar, keyboard: phone) == nil)
+        // 49965567374: the iPhone's AX keyboard ended 58pt above the bottom.
+        // A separate 44pt prediction strip occupied y=546...590. Twenty
+        // drags started over the keys at y=669.34 and moved no content.
+        let nav = CGRect(x: 0, y: 62, width: 402, height: 54)
+        let keys = CGRect(x: 0, y: 590, width: 402, height: 226)
+        let entry = AuditAreas.parse("aegisArea:entry|aegisMobile:-116:655:430:116:328")!.1
+        let editor = CGRect(x: 36, y: 331.7, width: 330, height: 99)
+        let look = CGRect(x: 20, y: 610.667, width: 362, height: 60)
+        let typed = AuditGeometry.viewport(area: phone, window: phone, bar: nav,
+                                           keyboard: keys, typingPosition: entry)!
+        precondition(typed.minY == 116 && typed.maxY == 546 && entry.end == 225)
+        precondition(AuditGeometry.viewport(area: phone, window: phone, bar: nav, typingPosition: entry) == typed)
+        precondition(AuditGeometry.viewport(area: typed, window: phone, bar: nav, keyboard: keys,
+                                            typingPosition: entry) == typed)
+        let startX = AuditGeometry.dragX(in: typed, typingOnPhone: true, alternate: false)
+        let touch = CGPoint(x: startX, y: typed.minY + typed.height * 0.73)
+        precondition(typed.contains(touch) && touch.x > editor.maxX && touch.y < keys.minY)
+        precondition(!AuditGeometry.containsCenter(look, in: typed))
+        precondition(typed.contains(look.offsetBy(dx: 0, dy: -typed.height * 0.42)))
+        precondition(AuditGeometry.dragX(in: typed, typingOnPhone: false, alternate: false) == 100.5)
         for id in ["", "aegisScroll:pending", "aegisScroll:1:-1", "aegisScroll:-8:9",
                    "aegisScroll:100:42", "aegisScroll:0:0:1", "aegisScroll:0:"] {
             precondition(AuditPosition(id) == nil)
@@ -65,6 +85,18 @@ enum GeometryRegression {
         precondition(!AuditAreas.ready(["phone"], for: "payBill-6"))
         precondition(AuditAreas.parse("aegisArea:entry|aegisScroll:pending") == nil)
         precondition(AuditAreas.parse("aegisArea:home|aegisScroll:0:809")?.1.end == 809)
+        let frozen = "aegisArea:result|aegisMobile:192:2291:724:116:34"
+        let service = "com.apple.xcode.xctest.accessibilityAudit"
+        func repeatable(_ after: String, _ findings: Int, _ domain: String, _ code: Int) -> Bool {
+            AuditAreas.sameContrastRequest(error: NSError(domain: domain, code: code),
+                                           findings: findings, before: frozen, after: after)
+        }
+        precondition(repeatable(frozen, 0, service, -56))
+        precondition(!repeatable(frozen, 1, service, -56))
+        precondition(!repeatable(frozen, 0, "other", -56))
+        precondition(!repeatable(frozen, 0, service, -55))
+        precondition(!repeatable(frozen.replacingOccurrences(of: "192", with: "193"), 0, service, -56))
+        precondition(!repeatable(frozen.replacingOccurrences(of: "result", with: "entry"), 0, service, -56))
         // Observed 49739080711 glyph frame at offset 441 was y=55.5...104.5.
         // At the top it is 410.5...459.5 in content coordinates, below a heading.
         let passage = CGRect(x: 110, y: 366, width: 600, height: 109.5)
@@ -79,6 +111,29 @@ enum GeometryRegression {
         precondition(resting(0) == 0 && resting(859) == 859 && resting(303) == 303)
         precondition(resting(441, region: .null) == 441)
         precondition(resting(441, region: CGRect(x: 0, y: 120, width: 500, height: 1100)) == 441)
+        // 49965567374 dark iPhone. At offset 616.67 the heading was entirely
+        // inside the toolbar. Preserve the next forward gesture and both ends.
+        let example = CGRect(x: 20, y: 396.5, width: 362, height: 134.5)
+        let heading = CGRect(x: 20, y: 551, width: 164.67, height: 26.33)
+        let instruction = CGRect(x: 20, y: 597.33, width: 320, height: 20.33)
+        func phoneStop(_ y: CGFloat, _ old: CGFloat, hint: CGRect = instruction) -> CGFloat {
+            MessageViewport.restingTop(proposed: y, original: old, passage: example,
+                                       height: 724, contentHeight: 1982, cueInstruction: hint, topInset: 116)
+        }
+        let first = phoneStop(308, 0)
+        let second = phoneStop(616.67, first)
+        let third = phoneStop(second + 308, second)
+        precondition(first == 308 && second == example.minY)
+        precondition(heading.maxY + 116 - 616.67 < 116)
+        precondition(heading.minY >= second && instruction.maxY < second + 724)
+        precondition(heading.maxY + 116 < third && third - second < 724 * 0.85)
+        precondition(phoneStop(0, first) == 0 && phoneStop(1258, third) == 1258)
+        precondition(phoneStop(617, first, hint: .null) == 617)
+        precondition(phoneStop(617, first, hint: instruction.offsetBy(dx: 0, dy: 350)) == 617)
+        precondition(phoneStop(617, first, hint: instruction.offsetBy(dx: 0, dy: -350)) == 617)
+        precondition(MessageViewport.restingTop(proposed: 608, original: 304, passage: example,
+                                                height: 716, contentHeight: 1982,
+                                                cueInstruction: instruction, topInset: 0) == example.minY)
         let short = AuditPosition("aegisScroll:0:0")!
         precondition(short.atTop && short.atBottom)
         print("Viewport and scroll progress regressions passed")

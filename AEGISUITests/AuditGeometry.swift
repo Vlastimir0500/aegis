@@ -5,6 +5,10 @@ import Foundation
 struct AuditPosition: Equatable {
     let y: Int
     let end: Int
+    struct Container: Equatable {
+        let top, height, bottom: Int
+    }
+    let mobile: Container?
     static let tolerance = 2
 
     init?(_ id: String) {
@@ -19,11 +23,13 @@ struct AuditPosition: Equatable {
             // usable height. Adding either inset to the range counts it twice.
             offset = fields[0] + fields[3]
             limit = max(0, fields[1] - fields[2])
+            mobile = Container(top: fields[3], height: fields[2], bottom: fields[4])
         } else {
             guard values.count == 3, values[0] == "aegisScroll",
                   let raw = Int(values[1]), let end = Int(values[2]) else { return nil }
             offset = raw
             limit = end
+            mobile = nil
         }
         guard (0...10_000_000).contains(limit), offset >= -Self.tolerance,
               offset <= limit + Self.tolerance else { return nil }
@@ -44,15 +50,23 @@ struct AuditPosition: Equatable {
 }
 
 enum AuditGeometry {
-    static func viewport(area: CGRect, window: CGRect, bar: CGRect?, keyboard: CGRect? = nil) -> CGRect? {
+    static func viewport(area: CGRect, window: CGRect, bar: CGRect?, keyboard: CGRect? = nil,
+                         typingPosition: AuditPosition? = nil) -> CGRect? {
         var view = area.intersection(window)
         if let bar, bar.intersects(view), bar.minY <= view.minY + 1 || bar.midY < view.midY {
             let top = max(view.minY, bar.maxY)
             view = CGRect(x: view.minX, y: top, width: view.width, height: max(0, view.maxY - top))
         }
-        // A docked keyboard can obscure controls even though the containing
-        // ScrollView still reports a full-window frame.
-        if let keyboard, keyboard.intersects(view), keyboard.maxY >= view.maxY - 1 {
+        // The iPhone keyboard exposes separate prediction and key regions.
+        // Prefer the actual inset-adjusted container when the AX scroll
+        // frame spans it plus both insets. Never subtract the insets twice.
+        if let metrics = typingPosition?.mobile,
+           abs(CGFloat(metrics.top + metrics.height + metrics.bottom) - area.height) <= 2 {
+            view = view.intersection(CGRect(x: area.minX, y: area.minY + CGFloat(metrics.top),
+                                            width: area.width, height: CGFloat(metrics.height)))
+        }
+        if let keyboard, keyboard.intersects(view),
+           keyboard.maxY >= view.maxY - 1 || (typingPosition != nil && keyboard.width >= view.width * 0.9) {
             view.size.height = max(0, keyboard.minY - view.minY)
         }
         guard !view.isNull, !view.isInfinite, view.height > 80, view.width > 0 else { return nil }
@@ -63,12 +77,27 @@ enum AuditGeometry {
         !target.isEmpty && !target.isInfinite && !viewport.isNull &&
             viewport.contains(CGPoint(x: target.midX, y: target.midY))
     }
+
+    /// A vertical gesture after typing must start outside the multiline field.
+    /// The trailing margin of the message page is 20pt wide.
+    static func dragX(in view: CGRect, typingOnPhone: Bool, alternate: Bool) -> CGFloat {
+        if typingOnPhone { return view.maxX - min(10, view.width / 2) }
+        return view.minX + view.width * (alternate ? 0.72 : 0.25)
+    }
 }
 
 /// A role remains constant as a gesture changes the measured offset.
 /// The entire inventory must belong to the destination, even during a push.
 enum AuditAreas {
     static func prefix(_ role: String) -> String { "aegisArea:\(role)|" }
+
+    /// Only an interrupted service request with no findings can be repeated.
+    /// Exact identity includes the page, offset, content size and both insets.
+    static func sameContrastRequest(error: NSError, findings: Int, before: String, after: String) -> Bool {
+        error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 &&
+            findings == 0 && before == after && parse(before)?.0 == "result" &&
+            parse(before)?.1.mobile != nil
+    }
 
     static func parse(_ id: String) -> (String, AuditPosition)? {
         let parts = id.split(separator: "|", maxSplits: 1)

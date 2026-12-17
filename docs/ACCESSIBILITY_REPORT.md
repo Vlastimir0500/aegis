@@ -2,6 +2,18 @@
 
 **The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
+## iPhone investigation at 4becfbc
+
+[Run 49965567374](https://github.com/Vlastimir0500/aegis/actions/runs/49965567374) passed the engine, portable checks, both focused Mac methods and all three focused iPad methods. The three iPhone methods failed. The remaining device suites did not run. The [two iPhone XCTest bundles](https://github.com/Vlastimir0500/aegis/actions/runs/49965567374/artifacts/17077116447) have a combined archive SHA-256 of `5966de445d43655713bd1f720343b1dc9ccba3ad136dff7993f989bcef3a7b2b`.
+
+| Failure | Native evidence | Required retest |
+|---|---|---|
+| Look and noCues | Hierarchy attachment 67 shows the keys at y590–816 and a prediction strip starting at 546. Twenty gestures began at 669.34. The scroll offset never changed and Look was never pressed. | Start in the trailing page margin inside the keyboard-adjusted viewport. Tap the enabled, hittable button and verify both the uncertainty text and its complete scroll audit. |
+| Audit timeout | At offset 308 the contrast phase began without a recorded end. The AX service returned −56 after 15.034 seconds with a 65-second XCTest wait budget. The trace does not identify a specific element. | Require separate contrast, remaining and Dynamic Type completions at each result position. One interrupted contrast request can be repeated only for −56 with no finding and identical foreground result geometry. Preserve a screenshot and the timeout in the log. Any finding or repeated interruption fails. |
+| Dark heading | At offset 617 the heading spanned y50.33–76.67 under the 116-point bar. The issue attachment shows only chrome. The opening PNG shows ink on paper at 16.07 to 1. | Keep the compact warning and short example together at rest. Check the heading at opening, selection and intermediate stops, then audit all the way to the bottom. The opening color ratio cannot clear the failed native audit. |
+
+The isolated iPhone job runs these three methods before the interaction and accessibility matrices. All groups must pass on the same revision and attempt.
+
 ## Three-run root-cause matrix
 
 The [sequential run](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) stopped after 110 minutes at `4689ae8`. The [first parallel run](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845) took 13 minutes 52 seconds at `d300648`. The [next parallel run](https://github.com/Vlastimir0500/aegis/actions/runs/49739080711) took 14 minutes 9 seconds at `4caa0a7`. The short runs stopped before full qualification. Their times cannot predict full-suite duration.

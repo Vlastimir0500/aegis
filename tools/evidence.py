@@ -122,6 +122,37 @@ def audit_passed(log, device):
                       f"{device} stalled or non-overlapping positions on {screen}")
 
 
+def check_phone_results(log):
+    """Require the full audit at every iPhone result stop, even after an AX timeout."""
+    pages = {"check-strong", "dark-protection", "message-cues", "no-cues", "largest-protection"}
+    starts = [(page, stop) for page, stop in re.findall(
+        r"^AEGIS_AUDIT_START \[([\w-]+) ([\w-]+)\]$", log, re.M) if page in pages]
+    expected = []
+    for page in pages:
+        counts = re.findall(fr"^AUDITED \[{page}\] area 1: (\d+) positions$", log, re.M)
+        check(len(counts) == 1, f"Missing iPhone sweep for {page}")
+        stops = ["opened", *(f"0-{i}" for i in range(1, int(counts[0])))]
+        if (page, "0-top") in starts:
+            stops.insert(1, "0-top")
+        if page in ("check-strong", "dark-protection"):
+            stops.append("selected")
+            for stop in ("opened", "selected"):
+                check(log.count(f"AEGIS_CUE_HEADING [{page} {stop}]") == 1,
+                      f"Missing warning heading on {page} {stop}")
+        check([s for p, s in starts if p == page] == stops, f"Missing iPhone result position on {page}")
+    for page, stop in starts:
+        for phase in ("contrast", "remaining", "dynamicType"):
+            key = f"{page} {stop} {phase}"
+            expected.extend([("BEGIN", key), ("END", key)])
+    events = re.findall(r"^AEGIS_AX_(BEGIN|END|TIMEOUT) \[([^\]\n]+)\]", log, re.M)
+    check(len(events) == log.count("AEGIS_AX_"), "Malformed iPhone AX evidence")
+    for i, (event, key) in enumerate(events):
+        if event == "TIMEOUT":
+            check(key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
+                  and events[i+1:i+2] == [("END", key)], "Unresolved or repeated iPhone AX timeout")
+    check([item for item in events if item[0] != "TIMEOUT"] == expected, "Incomplete iPhone audit batches")
+
+
 def manifest(folder):
     return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(folder.rglob("*")) if p.is_file() and p != folder / "record.json"}
@@ -195,6 +226,8 @@ def validate(folder, commit, kind):
         for device in DEVICES:
             ui_passed(read(device + ".log"), device)
             audit_passed(read(device + ".log"), device)
+            if device == "iphone":
+                check_phone_results(read("iphone.log"))
             required = ["01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words",
                         "35-recovery-steps", "36-someone-to-ask", "37-iphone-protection"]
             if device != "mac":

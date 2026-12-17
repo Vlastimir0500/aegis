@@ -30,6 +30,8 @@ struct MessageCheckView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     #if os(iOS)
     @State private var passage = CGRect.null
+    @State private var cueInstruction = CGRect.null
+    @State private var topInset: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var horizontalClass
     private var stackSources: Bool { horizontalClass == .compact || typeSize >= .xLarge }
     #else
@@ -73,6 +75,10 @@ struct MessageCheckView: View {
         .navigationTitle("Check a message")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        // Separate the compact result's scroll surface from the opaque bar.
+        // This also protects headings at the end, where no snap is possible.
+        .padding(.top, horizontalClass == .compact && assessment != nil ? 8 : 0)
+        .background(Color.paper)
         #endif
         .onChange(of: voiceOver) { _, enabled in if enabled { voice.stop() } }
         .onChange(of: phase) { _, state in if state != .active { voice.stop() } }
@@ -109,19 +115,29 @@ struct MessageCheckView: View {
             }
         }
         #if os(iOS)
-        .scrollTargetBehavior(ReadingPosition(passage: assessment == nil ? .null : passage))
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentInsets.top
+        } action: { _, inset in
+            topInset = inset
+        }
+        .scrollTargetBehavior(ReadingPosition(passage: assessment == nil ? .null : passage,
+                                              cueInstruction: horizontalClass == .compact ? cueInstruction : .null,
+                                              topInset: topInset))
         #endif
     }
 
     #if os(iOS)
     private struct ReadingPosition: ScrollTargetBehavior {
         let passage: CGRect
+        let cueInstruction: CGRect
+        let topInset: CGFloat
 
         func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
             target.rect.origin.y = MessageViewport.restingTop(
                 proposed: target.rect.minY, original: context.originalTarget.rect.minY,
                 passage: passage, height: context.containerSize.height,
-                contentHeight: context.contentSize.height)
+                contentHeight: context.contentSize.height,
+                cueInstruction: cueInstruction, topInset: topInset)
         }
     }
     #endif
@@ -250,6 +266,14 @@ struct MessageCheckView: View {
         if !a.cues.isEmpty {
             Text("Things to notice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("Tap a sign to mark its words in the message.").font(.body).foregroundStyle(Color.quietInk)
+                #if os(iOS)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("aegisPageContent"))
+                } action: { frame in
+                    cueInstruction = frame
+                }
+                .onDisappear { cueInstruction = .null }
+                #endif
             SignCards(cues: a.cues, selected: $selected)
         }
         if !a.links.isEmpty {
