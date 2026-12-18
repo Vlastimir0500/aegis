@@ -1,6 +1,7 @@
 """Unit tests for the verification controller. No fixture is a release artifact."""
 import json
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -36,6 +37,24 @@ class PipelineTests(unittest.TestCase):
         for device in ("iphone", "ipad"):
             self.assertTrue({"testAuditMessageResultsAndEmptyProgress", "testLandscape",
                              "testLargestTextStillWorks"} <= set(jobs["focus-" + device]))
+
+    def test_apple_jobs_stay_within_the_standard_concurrency_limit(self):
+        """Five concurrent macOS jobs on Free, Pro and Team plans. Excess jobs wait, then GitHub cancels them."""
+        text = (evidence.ROOT / ".github/workflows/verify.yml").read_text(encoding="utf8")
+        pieces = re.split(r"(?m)^  (\w+):$", text.split("\njobs:\n")[1])
+        blocks = dict(zip(pieces[1::2], pieces[2::2]))
+        plan = parts(ALL, [])
+
+        def width(job, prefix):
+            block = blocks[job]
+            self.assertIn("xcode-27", block)
+            cap = re.search(r"max-parallel: (\d+)", block)
+            count = sum(key.startswith(prefix) for key in plan)
+            return min(count, int(cap[1])) if cap else count
+
+        # The engine has no ordering against any stage, so it counts towards both.
+        self.assertLessEqual(1 + width("regression", "focus-"), 5)
+        self.assertLessEqual(1 + width("interaction", "ui-") + width("accessibility", "audit-"), 5)
 
     def test_filtered_requests_never_expand_to_other_jobs(self):
         jobs = parts(["mac", "ipad"], ["testDrill"])

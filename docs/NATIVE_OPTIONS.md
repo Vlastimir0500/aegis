@@ -1,6 +1,6 @@
 # Native verification options
 
-Checked 14 December 2026. The public [AEGIS repository](https://github.com/Vlastimir0500/aegis) can use GitHub’s standard Apple hardware without a per-minute charge. **Try one full `xcode-27` run for a locally passing commit.** If allocation repeatedly fails before checkout, stop retrying and use an independent Apple silicon host. The manual Codemagic workflow is the strongest free hosted alternative found.
+Checked 14 December 2026. The public [AEGIS repository](https://github.com/Vlastimir0500/aegis) can use GitHub’s standard Apple hardware without a per-minute charge. **Try one full `xcode-27` run for a locally passing commit.** If the [bounded retries](VERIFICATION.md#hosted-runner-shortages) end without a runner, stop and use an independent Apple silicon host. The manual Codemagic workflow is the strongest free hosted alternative found.
 
 Provider inventories describe what a machine should contain. The allocated machine's own versions, commit, SDK, available destinations, logs, executed tests, audit results and screenshots determine what actually ran. No provider guarantees immediate capacity, a working desktop UI session or success on this app.
 

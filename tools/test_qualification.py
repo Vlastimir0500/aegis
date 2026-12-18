@@ -151,11 +151,69 @@ class QualificationTests(unittest.TestCase):
             build.assert_not_called()
             wait.side_effect = [run(1), run(2)]
             confirm.return_value = run(2)
+            current.side_effect = [[run(1)], [run(1), run(2)]]
             q.qualify(SHA)
             confirm.assert_called_once_with(SHA, run(1))
             self.assertEqual(build.call_args.args[1:], (1, 2))
+            current.side_effect = None
             history.return_value = current.return_value = [run(1), run(2)]
             wait.side_effect = [run(2)]
             q.qualify(SHA)
             confirm.assert_called_once()
             self.assertEqual(build.call_args.args[1:], (1, 2))
+
+    def cycle(self, outcomes):
+        """Drive qualify against a fake GitHub where each new full run takes the next outcome."""
+        runs, sleeps = [], []
+
+        def add():
+            n = len(runs) + 1
+            good = outcomes[n - 1] == "pass"
+            runs.append(run(n, conclusion="success" if good else "failure"))
+            return runs[-1]["html_url"]
+
+        def wait(sha, title, run_id, attempts, branch, kind):
+            self.assertEqual(attempts, 1)  # A rerun could never qualify.
+            result = outcomes[run_id - 1]
+            if result == "shortage":
+                raise ci.AllocationFailure("No hosted runner.")
+            if result != "pass":
+                raise ValueError(result)
+            return runs[run_id - 1]
+
+        add()
+        with TemporaryDirectory() as tmp, patch.object(q, "ROOT", Path(tmp)), patch.object(q, "require_dev"), \
+                patch.object(q, "validate", return_value={"corpora": True}), \
+                patch.object(q, "history", side_effect=lambda sha, indexing=False: list(runs)), \
+                patch.object(ci, "wait_for_run", side_effect=wait), patch.object(ci, "gh", side_effect=lambda *a: add()), \
+                patch.object(ci, "api", side_effect=lambda e: runs[int(e.split("/")[-1]) - 1]), \
+                patch.object(ci, "backoff", side_effect=lambda n: n * 10 ** 10), \
+                patch.object(q.time, "sleep", side_effect=sleeps.append), \
+                patch.object(q, "obtain", side_effect=lambda r: (r["id"], receipt(r["id"]))), \
+                patch.object(package, "build") as build:
+            (Path(tmp) / "build").mkdir()
+            error = None
+            try:
+                q.qualify(SHA)
+            except ValueError as exc:
+                error = str(exc)
+        return len(runs), [round(s / 10 ** 10) for s in sleeps], error, build.call_args and build.call_args.args[1:]
+
+    def test_shortage_earns_fresh_runs_and_still_needs_two_consecutive_passes(self):
+        self.assertEqual(self.cycle(["shortage", "pass", "pass"]), (3, [1], None, (2, 3)))
+        self.assertEqual(self.cycle(["pass", "shortage", "pass", "pass"]), (4, [1], None, (3, 4)))
+        self.assertEqual(self.cycle(["pass", "pass"]), (2, [], None, (1, 2)))
+
+    def test_shortage_budget_is_bounded_and_failed_tests_are_never_retried(self):
+        runs, sleeps, error, built = self.cycle(["shortage"] * 9)
+        self.assertEqual((runs, sleeps, built), (5, [1, 2, 3, 4], None))
+        self.assertIn("Retry budget used after 5", error)
+        for outcomes, count in ((["build or test failure", "pass", "pass"], 1),
+                                (["pass", "build or test failure", "pass", "pass"], 2),
+                                (["shortage", "build or test failure", "pass", "pass"], 2)):
+            runs, _, error, built = self.cycle(outcomes)
+            self.assertEqual((runs, error, built), (count, "build or test failure", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

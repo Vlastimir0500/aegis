@@ -131,6 +131,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # Standard plans allow five concurrent macOS jobs. Three matrix jobs in both
+      # stages would ask for six, and a job left waiting 15 minutes is cancelled.
+      max-parallel: 2
       matrix:
         segment: ${{ fromJSON(needs.plan.outputs.ui) }}
     env:
@@ -146,6 +149,7 @@ jobs:
     timeout-minutes: 103
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         segment: ${{ fromJSON(needs.plan.outputs.audit) }}
     env:

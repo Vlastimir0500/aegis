@@ -1,4 +1,5 @@
 """Two distinct, consecutive green dev workflows are required for a release."""
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -165,17 +166,17 @@ def wait_for_history(sha, after=0):
     raise TimeoutError("No new full dev run visible. Check Actions before dispatching manually.")
 
 
-def confirm(sha, first):
+def follow(sha, first, state, message):
     """A crash during dispatch cannot make a second launcher submit another run."""
     marker = ROOT / "build" / f"confirm-{sha}-{first['id']}.txt"
     require_dev(sha)
     current = history(sha)[-1]
     if identity(current) == identity(first):
-        check(successful(current), "First qualification no longer successful")
+        check(state(current), message)
         try:
             marker.touch(exist_ok=False)
         except FileExistsError:
-            print("Confirmation previously requested. Looking for its run.", flush=True)
+            print("Next run previously requested. Looking for its run.", flush=True)
         else:
             response = ci.gh("workflow", "run", "verify.yml", "--repo", ci.REPO, "--ref", "dev",
                              "-f", f"revision={sha}", "-f", f"runner={RUNNERS[0]}",
@@ -185,8 +186,37 @@ def confirm(sha, first):
     runs = wait_for_history(sha, first["run_number"])
     check(len(runs) >= 2 and identity(runs[-2]) == identity(first), "Intervening Verify run")
     match = re.search(r"/runs/(\d+)", marker.read_text(encoding="utf8")) if marker.exists() else None
-    check(not match or int(match[1]) == runs[-1]["id"], "Wrong confirmation run")
+    check(not match or int(match[1]) == runs[-1]["id"], "Wrong follow-up run")
     return runs[-1]
+
+
+def confirm(sha, first):
+    return follow(sha, first, successful, "First qualification no longer successful")
+
+
+def unsuccessful(run):
+    return run["status"] == "completed" and not successful(run)
+
+
+def settle(sha, run):
+    """Follow one full run. Only a confirmed runner shortage earns a fresh run.
+
+    The unallocated run stays in the history and breaks any streak. The budget
+    counts every unsuccessful full run on GitHub, so restarting cannot reset it.
+    """
+    while True:
+        try:
+            return ci.wait_for_run(sha, TITLE, run["id"], 1, "dev", "apple")
+        except ci.AllocationFailure as shortage:
+            lost = sum(map(unsuccessful, history(sha)))
+            check(0 < lost <= len(ci.RETRY_MINUTES),
+                  f"{shortage} Retry budget used after {lost} unsuccessful runs. Use another Apple host.")
+            ended = datetime.fromisoformat(ci.api(f"actions/runs/{run['id']}")["updated_at"].replace("Z", "+00:00"))
+            pause = ci.backoff(lost) - (datetime.now(timezone.utc) - ended).total_seconds()
+            print(f"{shortage} Shortage {lost} of at most {len(ci.RETRY_MINUTES)} retries. "
+                  f"Fresh run in {max(0, pause) / 60:.0f} minutes.", flush=True)
+            time.sleep(max(0, pause))
+            run = follow(sha, run, unsuccessful, "The unallocated run changed")
 
 
 def qualify(sha):
@@ -194,19 +224,17 @@ def qualify(sha):
     require_dev(sha)
     portable = ROOT / "build" / "portable"
     check(validate(portable, sha, "portable").get("corpora") is True, "Local replay required")
-    latest = wait_for_history(sha)[-1]
-    # Allocation retries stay available to diagnostics only. Neither a failed
-    # attempt nor its rerun can be one of the two independent full passes.
-    def wait(r):
-        return ci.wait_for_run(sha, TITLE, r["id"], 1, "dev", "apple")
-    observed = wait(latest)
-    latest_folder, _ = obtain(observed)
-    runs = history(sha)
-    check(identity(runs[-1]) == identity(observed), "Verify history changed. Resume qualification.")
-    if len(runs) >= 2 and successful(runs[-2]):
-        first, _ = obtain(pair(runs)[0])
-        second = latest_folder
-    else:
-        first = latest_folder
-        second, _ = obtain(wait(confirm(sha, observed)))
+    # A missing runner earns a bounded number of fresh runs. A failed test stops
+    # here. Neither a failed run nor a rerun can be one of the two full passes.
+    observed = settle(sha, wait_for_history(sha)[-1])
+    while True:
+        obtain(observed)
+        runs = history(sha)
+        check(identity(runs[-1]) == identity(observed), "Verify history changed. Resume qualification.")
+        if len(runs) >= 2 and successful(runs[-2]):
+            break
+        # A shortage between two passes breaks the sequence, so this can repeat
+        # within the same retry budget.
+        observed = settle(sha, confirm(sha, observed))
+    first, second = (obtain(r)[0] for r in pair(runs))
     build(portable, first, second)

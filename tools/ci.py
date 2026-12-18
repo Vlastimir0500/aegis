@@ -12,6 +12,13 @@ from evidence import ROOT, DEVICES, check, git, manifest, names, validate
 from apple_plan import ALL, RUNNERS, parts
 
 REPO = "Vlastimir0500/aegis"
+# Hosted macOS shortages in this repository lasted hours. Retrying within
+# minutes met the same shortage, so these pauses are long and few.
+RETRY_MINUTES = (30, 60, 120, 120)
+
+
+class AllocationFailure(ValueError):
+    """Every root failure was a confirmed missing hosted runner. Nothing was tested."""
 
 
 def gh(*args):
@@ -19,7 +26,14 @@ def gh(*args):
 
 
 def api(endpoint):
-    return json.loads(gh("api", f"repos/{REPO}/{endpoint}"))
+    """Read only. A dropped connection must not end a watch that lasts hours."""
+    for pause in (5, 20, 60, None):
+        try:
+            return json.loads(gh("api", f"repos/{REPO}/{endpoint}"))
+        except subprocess.CalledProcessError:
+            if pause is None:
+                raise
+            time.sleep(pause)
 
 
 def require_remote(branch, sha):
@@ -35,12 +49,15 @@ def classify(job, notes="", log=""):
         return "passed"
     if job["conclusion"] == "skipped":
         return "skipped"
+    # GitHub reports a job that never received a runner as cancelled. Its own
+    # annotation, with no runner and no steps, separates that from a person cancelling.
+    if (job["conclusion"] in ("cancelled", "failure") and not job.get("steps") and
+            not job.get("runner_name") and "not acquired by runner" in notes.lower()):
+        return "allocation"
     if job["conclusion"] == "timed_out" or re.search(r"exceeded (?:the )?maximum execution time|job timed out", notes, re.I):
         return "timed out"
     if job["conclusion"] == "cancelled":
         return "cancelled"
-    if not job.get("steps") and not job.get("runner_name") and "not acquired by runner" in notes.lower():
-        return "allocation"
     if re.search(r"AEGIS_SIMULATOR_ERROR|TimeoutExpired:.*simctl", log, re.I):
         if re.search(r"Test Case .* failed|\.swift:\d+.*error:|^AUDIT \[", log, re.M):
             return "test and simulator failures"
@@ -79,7 +96,8 @@ def failed_cases(folder):
 
 
 def backoff(attempt):
-    return min(60 * 2 ** (attempt - 1), 240)
+    """Seconds to wait after the given number of allocation failures."""
+    return 60 * RETRY_MINUTES[min(attempt, len(RETRY_MINUTES)) - 1]
 
 
 def matches(run, sha, title):
@@ -217,7 +235,9 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch
 
 def wait_for_run(sha, title, run_id, attempts, branch, kind):
     """Monitor one run ID. Never restart an unsuccessful test to count a pass."""
-    deadline = time.monotonic() + 240 * 60
+    # Worst case for the job limits with at most two mobile or Mac jobs per stage.
+    limit = 360 * 60
+    deadline = time.monotonic() + limit
     last = None
     pending_attempt = 1
     while time.monotonic() < deadline:
@@ -250,9 +270,12 @@ def wait_for_run(sha, title, run_id, attempts, branch, kind):
                 # Retry only a confirmed allocation failure, never a failed test.
                 gh("run", "rerun", run_id, "--repo", REPO)
             pending_attempt = attempt + 1
+            deadline = time.monotonic() + limit
             continue
         if reason != "skipped":
             recover(run, kind)
+        if reason == "allocation":
+            raise AllocationFailure(f"No hosted runner on attempt {attempt}. Nothing was tested by the missing jobs.")
         raise ValueError(f"{reason} on attempt {attempt}. No automatic application rerun.")
     raise TimeoutError(f"Watcher expired. Check run {run_id} before dispatching again.")
 

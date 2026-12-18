@@ -24,13 +24,34 @@ A push to `dev` starts Verify on the public repository. Use `python tools/ci.py 
 1. A Linux plan job pins the revision and partitions the test methods. The engine and three device regression groups can run independently. Mac checks the independent story and protection flow. Both mobile families check protection, keyboard entry, message results, isolated dark appearance, landscape and maximum text. iPad also checks the launcher.
 2. After focused checks succeed, separate interaction and accessibility jobs run the remaining methods for each device. Every method belongs to exactly one segment. Simulator jobs wait for OS boot. A failing sibling does not cancel a running matrix entry.
 3. Each segment uploads its own logs and available photos, including on failures. The screenshot job indexes original JPEGs and binds them to the run, SHA and attempt. Qualification checks the Linux result, original logs, method sets, check-run IDs, toolchain, runtime, device family and image hashes. The final archive is named `apple-SHA-ATTEMPT`. A failed run may have partial logs without a qualification record.
-4. Run `python tools/ci.py --failed-from PATH` to target failed completed cases on a corrected commit. Interrupted tests are listed separately. Only confirmed runner allocation failures merit bounded automatic retry. The watcher never retries failed assertions automatically. Filtered diagnostics cannot qualify a release.
+4. Run `python tools/ci.py --failed-from PATH` to target failed completed cases on a corrected commit. Interrupted tests are listed separately. Only confirmed runner allocation failures merit bounded automatic retry, after 30, 60, 120 and 120 minutes. The watcher never retries failed assertions automatically. Filtered diagnostics cannot qualify a release.
 
 [The first parallel run](https://github.com/Vlastimir0500/aegis/actions/runs/49696232845) at `d300648` took 13 minutes 52 seconds and stopped before the full suites because mobile regressions failed. See the [mobile diagnostics](ACCESSIBILITY_REPORT.md). The runner now separates dark testing from ordinary methods on the same simulator build, preserving both original summaries and result bundles. It uses [Apple’s simulator appearance control](https://developer.apple.com/documentation/xcode-release-notes/xcode-11_4-release-notes) and checks the simulator readback, the XCTest device and the active SwiftUI view. A failed first invocation cannot be turned into a pass by the second.
 
 The previous [sequential run](https://github.com/Vlastimir0500/aegis/actions/runs/49537135926) started its engine at 12:12:35 UTC, iPhone at 12:19:56 and iPad at 13:20:30. The job was cancelled at 14:02:36. Investigate status across jobs and attempts before manually rerunning anything. The [accessibility report](ACCESSIBILITY_REPORT.md) gives device-level findings.
 
 A diagnostic with `python tools/ci.py --runner macos-26-intel --platforms mac --tests testDrill` uses a different pool. For other hosts and a schema-checked Codemagic configuration, see [native options](NATIVE_OPTIONS.md). No paid capacity is requested.
+
+## Hosted runner shortages
+
+[Run 50332190562](https://github.com/Vlastimir0500/aegis/actions/runs/50332190562) at `867d8757` passed the portable checks and the engine. The Mac, iPhone and iPad jobs never received a runner. They have no runner name, no steps and GitHub's annotation "The job was not acquired by Runner of type hosted even after multiple attempts". They say nothing about the app. The engine used the same `xcode-27` label in the same run and started after 607 seconds, so the label, image and workflow syntax were valid.
+
+GitHub describes these cancellations as [a capacity issue with the macOS hosted runners](https://github.com/actions/runner-images/issues/15291#issuecomment-7035028373). It cancels a job after 15 minutes without a machine, says re-running does not reliably help and gives no date for a fix. `timeout-minutes` has no effect on that wait.
+
+| Requested, UTC | `xcode-27` jobs in this repository |
+|---|---|
+| 14 to 17 December, 01:00 to 13:00 | 20 of 20 started, 16 of them within 5 seconds |
+| 14 and 18 December, 13:00 to 17:30 | 5 of 21 started, three of those after about 10 minutes. Four of the others were cancelled by hand within six minutes |
+
+The sample is small and from one repository. It supports starting full runs early in the UTC day. It is not a guarantee.
+
+Three faults in this repository made shortages worse. They are corrected here.
+
+- GitHub gives an unallocated job the conclusion `cancelled`. The watcher read that as a person cancelling, so its allocation retry never ran. It now requires the annotation, no runner and no steps together.
+- A retry used `gh run rerun`, which release qualification rejects by design. `--qualify` now starts a fresh run instead. It stops after four such runs for one commit, counted from GitHub's own history. A failed test, simulator error, unexplained cancellation or undetermined result still stops it at once. The unallocated run stays in the history and breaks any sequence of passes.
+- The interaction and accessibility stages could request six macOS jobs together, seven with a late engine job. [Standard plans allow five](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners). Each stage now runs two at a time.
+
+No test, assertion, audit, timeout or evidence rule was relaxed.
 
 ## Simulator readiness and diagnostics
 
@@ -58,7 +79,7 @@ The timing reflects a loaded simulator and automation. It cannot establish a thr
 
 ## Packaging
 
-After the local corpus replay, push the verified commit to `dev`. Run `python tools/ci.py --branch dev --qualify` with GitHub CLI signed in. It watches the push run, checks the actual jobs and archive against GitHub and dispatches a fresh full run on that same revision only after a successful first qualification. Resume with the same command. Failed checks stop the process. A diagnostic subset or a rerun cannot count as a full qualification.
+After the local corpus replay, push the verified commit to `dev`. Run `python tools/ci.py --branch dev --qualify` with GitHub CLI signed in. It watches the push run, checks the actual jobs and archive against GitHub and dispatches a fresh full run on that same revision only after a successful first qualification or a confirmed runner shortage. Resume with the same command. Failed checks stop the process. A diagnostic subset or a rerun cannot count as a full qualification.
 
 The two latest full runs for this SHA must be consecutive, successful, independent and non-overlapping. The controller checks complete jobs, test and audit logs, image evidence, check-run IDs and GitHub archive digests for both. Online validation requires unexpired artifacts and the same published branch tip. To recheck an existing pair explicitly, run `python tools/package.py --portable build/portable --native FIRST_DIRECTORY --confirm SECOND_DIRECTORY`. The packager checks Git membership, CRC, embedded revision and size before atomically replacing the output. A rejection leaves an older archive untouched.
 

@@ -198,10 +198,58 @@ class VerificationTests(unittest.TestCase):
         note = "The job was not acquired by Runner of type hosted even after multiple attempts"
         job = dict(steps=[], runner_name="", conclusion="failure")
         self.assertEqual(classify(job, note), "allocation")
+        # Recorded form of the three missing jobs in run 50332190562.
+        cancelled = dict(job, conclusion="cancelled")
+        self.assertEqual(classify(cancelled, note), "allocation")
         self.assertEqual(classify(job), "undetermined")
         self.assertEqual(classify(dict(job, steps=[1]), note, "Test Case 'x' failed"), "build or test failure")
-        self.assertEqual(classify(dict(job, conclusion="cancelled"), note), "cancelled")
-        self.assertEqual([backoff(i) for i in range(1, 6)], [60, 120, 240, 240, 240])
+        # A person cancelling, or a job that started, is never a runner shortage.
+        self.assertEqual(classify(cancelled), "cancelled")
+        self.assertEqual(classify(dict(cancelled, steps=[1]), note), "cancelled")
+        self.assertEqual(classify(dict(cancelled, runner_name="GitHub Actions 1"), note), "cancelled")
+        self.assertEqual(classify(dict(cancelled, conclusion="success"), note), "passed")
+        self.assertEqual([backoff(i) for i in range(1, 6)], [1800, 3600, 7200, 7200, 7200])
+
+    def test_shortage_never_hides_a_genuine_failure(self):
+        from unittest.mock import patch
+        import ci
+        note = [dict(message="The job was not acquired by Runner of type hosted even after multiple attempts")]
+        missing = dict(id=1, name="focus-mac", steps=[], runner_name="", conclusion="cancelled")
+        broken = dict(id=2, name="focus-ipad", steps=[1], runner_name="GitHub Actions 2", conclusion="failure")
+        gate = dict(id=3, name="Release qualification and diagnostics", steps=[1], runner_name="x", conclusion="failure")
+        for jobs, reason in (([missing, gate], "allocation"), ([missing, broken, gate], "build or test failure"),
+                             ([broken, missing, gate], "build or test failure")):
+            with self.subTest(reason=reason), patch.object(ci, "gh", return_value="Test Case 'x' failed"), \
+                    patch.object(ci, "api", side_effect=lambda e: dict(jobs=jobs) if e.endswith("jobs")
+                                 else (note if e.startswith("check-runs/1/") else [])):
+                self.assertEqual(ci.status(dict(id=9)), reason)
+
+    def test_shortage_and_test_failure_raise_different_errors(self):
+        from unittest.mock import patch
+        import ci
+        title = "Verify xcode-27 | engine mac iphone ipad | all"
+        run = dict(id=9, head_sha="a", display_title=title, run_attempt=1, status="completed",
+                   conclusion="failure", html_url="")
+        for reason, shortage in (("allocation", True), ("build or test failure", False), ("cancelled", False),
+                                 ("toolchain or simulator", False), ("undetermined", False)):
+            with self.subTest(reason=reason), patch.object(ci, "api", return_value=run), \
+                    patch.object(ci, "status", return_value=reason), patch.object(ci, "recover"), \
+                    patch.object(ci, "gh") as gh, self.assertRaises(ValueError) as caught:
+                ci.wait_for_run("a", title, 9, 1, "dev", "apple")
+            self.assertEqual(isinstance(caught.exception, ci.AllocationFailure), shortage)
+            gh.assert_not_called()
+
+    def test_reads_survive_a_short_outage_only(self):
+        from unittest.mock import patch
+        import subprocess
+        import ci
+        error = subprocess.CalledProcessError(1, "gh")
+        with patch.object(ci, "gh", side_effect=[error, '{"ok": 1}']), patch.object(ci.time, "sleep"):
+            self.assertEqual(ci.api("x"), {"ok": 1})
+        with patch.object(ci, "gh", side_effect=error) as gh, patch.object(ci.time, "sleep"):
+            with self.assertRaises(subprocess.CalledProcessError):
+                ci.api("x")
+            self.assertEqual(gh.call_count, 4)
 
     def test_one_failed_method(self):
         with TemporaryDirectory() as folder:
