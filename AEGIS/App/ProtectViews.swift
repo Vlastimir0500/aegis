@@ -184,6 +184,79 @@ struct MarkedMessage: View {
     }
 }
 
+#if os(iOS)
+private extension View {
+    /// Wrap at the proposed width and keep the full height of every line.
+    func protectionText(on surface: Color) -> some View {
+        lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(Color.ink)
+            .background(surface)
+    }
+}
+
+/// Press feedback changes the border, keeping the text and its surface opaque.
+private struct ProtectionButtonStyle: ButtonStyle {
+    let surface: Color
+    let selected: Bool
+    @Environment(\.targetHeight) private var height
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .background(surface, in: .rect(cornerRadius: 20))
+            .overlay {
+                if selected || configuration.isPressed {
+                    RoundedRectangle(cornerRadius: 20)
+                        .strokeBorder(Color.aegis, lineWidth: configuration.isPressed ? 4 : 3)
+                }
+            }
+            .contentShape(.rect(cornerRadius: 20))
+    }
+}
+
+private struct MobileCueLabel: View {
+    let cue: Cue
+    let selected: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalClass
+
+    private var symbol: some View {
+        Image(systemName: selected ? "highlighter" : "hand.tap")
+            .foregroundStyle(Color.aegis)
+            .accessibilityHidden(true)
+    }
+
+    private var title: some View {
+        Text(cue.kind.title)
+            .font(.title3.bold())
+            .protectionText(on: .card)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // A trailing symbol took width from the title at larger text sizes.
+            if MobileFamily.isPhone || horizontalClass == .compact || typeSize >= .xLarge {
+                symbol
+                title
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    title
+                    symbol
+                }
+            }
+            Text(verbatim: "“\(cue.quote)”").font(.body).protectionText(on: .card)
+            Text(cue.kind.explanation).font(.body).protectionText(on: .card)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif
+
 /// Each sign as a card. Tapping one marks its words in the message above.
 struct SignCards: View {
     var cues: [Cue]
@@ -197,6 +270,9 @@ struct SignCards: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy) { selected = isOn ? nil : cue.kind }
                 } label: {
+                    #if os(iOS)
+                    MobileCueLabel(cue: cue, selected: isOn)
+                    #else
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(cue.kind.title).font(.title3.bold())
@@ -219,8 +295,14 @@ struct SignCards: View {
                     .background(Color.card, in: .rect(cornerRadius: 20))
                     .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(isOn ? Color.aegis : Color.clear, lineWidth: 3) }
                     .contentShape(.rect(cornerRadius: 20))
+                    #endif
                 }
+                #if os(iOS)
+                .buttonStyle(ProtectionButtonStyle(surface: .card, selected: isOn))
+                .accessibilityLabel(Text(verbatim: "\(cue.kind.title). “\(cue.quote)” \(cue.kind.explanation)"))
+                #else
                 .buttonStyle(.plain)
+                #endif
                 .accessibilityAddTraits(isOn ? .isSelected : [])
                 .accessibilityHint(isOn ? "Removes the emphasis from these words" : "Emphasizes these words in the message")
                 .accessibilityIdentifier("cue-\(cue.kind.rawValue)")
@@ -241,11 +323,19 @@ struct LinkBreakdown: View {
                 .accessibilityIdentifier("linkBreakdown")
             Text("The bold part is a clue. AEGIS did not open the address. It cannot verify who runs the site or where the link might lead.")
                 .font(.body)
+                #if os(iOS)
+                .protectionText(on: .paper)
+                #else
                 .foregroundStyle(Color.quietInk)
+                #endif
             ForEach(links) { link in
                 Card {
                     Text(address(link))
                         .font(.title3)
+                        #if os(iOS)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background(Color.card)
+                        #endif
                         .textSelection(.disabled)
                         .allowsHitTesting(false)
                         .accessibilityLabel(Text(verbatim: "Address includes \(link.destination)"))
@@ -260,7 +350,14 @@ struct LinkBreakdown: View {
                                 .font(.headline)
                                 .foregroundStyle(finding.sign.weight >= 3 ? Color.alert : Color.ink)
                             Text(verbatim: finding.detail).font(.body)
+                                #if os(iOS)
+                                .protectionText(on: .card)
+                                #endif
+                            #if os(iOS)
+                            Text(finding.sign.explanation).font(.body).protectionText(on: .card)
+                            #else
                             Text(finding.sign.explanation).font(.body).foregroundStyle(Color.quietInk)
+                            #endif
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -502,8 +599,15 @@ struct RecoveryView: View {
             Text("Let’s take this one step at a time").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("You noticed something, which is the most important step. These tricks are made by professionals to catch careful people.")
                 .font(.title3)
+                #if os(iOS)
+                .protectionText(on: .paper)
+                #else
                 .foregroundStyle(Color.quietInk)
+                #endif
             Text("What happened?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                #if os(iOS)
+                .protectionText(on: .paper)
+                #endif
             VStack(spacing: 10) {
                 ForEach(Mishap.allCases) { m in
                     NavigationLink(value: Destination.recoverySteps(m)) {
@@ -516,6 +620,9 @@ struct RecoveryView: View {
                                     .accessibilityHidden(true)
                             }
                             Text(m.title).font(.title3).multilineTextAlignment(.leading)
+                                #if os(iOS)
+                                .protectionText(on: m == .stillTalking ? .alertSoft : .card)
+                                #endif
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.forward").foregroundStyle(Color.quietInk).accessibilityHidden(true)
                         }
@@ -661,18 +768,74 @@ struct ProtectionSetupView: View {
 
     @State private var done: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalClass
+
+    private func reviewSymbol(_ setting: Setting, reviewed: Bool) -> some View {
+        Image(systemName: reviewed ? "checkmark.circle.fill" : setting.symbol)
+            .font(.title2)
+            .foregroundStyle(Color.aegis)
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func guideDetails(_ setting: Setting, on surface: Color) -> some View {
+        Text(setting.path).font(.body.weight(.medium)).protectionText(on: surface)
+        Text(setting.why).font(.body).protectionText(on: surface)
+    }
+
+    private func iPhoneGuideRow(_ setting: Setting, reviewed: Bool, on surface: Color) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            reviewSymbol(setting, reviewed: reviewed)
+            Text(setting.title).font(.title3.bold()).protectionText(on: surface)
+            guideDetails(setting, on: surface)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func iPadGuideRow(_ setting: Setting, reviewed: Bool, on surface: Color) -> some View {
+        // A narrow iPad window still uses the tablet guide. Only the
+        // heading changes its arrangement, so instructions keep their width.
+        let heading = typeSize >= .xLarge || horizontalClass == .compact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return VStack(alignment: .leading, spacing: 10) {
+            heading {
+                reviewSymbol(setting, reviewed: reviewed)
+                Text(setting.title).font(.title3.weight(.semibold)).protectionText(on: surface)
+            }
+            guideDetails(setting, on: surface)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    #endif
 
     var body: some View {
         Page(area: "protection") {
             Text("Let your iPhone help too").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Use this guide on your iPhone. A checkmark records what you reviewed here. It does not change your settings. Options depend on your software, carrier and region.")
                 .font(.title3)
+                #if os(iOS)
+                .protectionText(on: .paper)
+                #else
                 .foregroundStyle(Color.quietInk)
+                #endif
             ForEach(settings) { s in
                 let isDone = done.contains(s.id)
+                #if os(iOS)
+                let surface = isDone ? Color.accentSoft : Color.card
+                #endif
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy) { if isDone { done.remove(s.id) } else { done.insert(s.id) } }
                 } label: {
+                    #if os(iOS)
+                    if MobileFamily.isPhone {
+                        iPhoneGuideRow(s, reviewed: isDone, on: surface)
+                    } else {
+                        iPadGuideRow(s, reviewed: isDone, on: surface)
+                    }
+                    #else
                     HStack(alignment: .top, spacing: 14) {
                         Image(systemName: isDone ? "checkmark.circle.fill" : s.symbol)
                             .font(.title2)
@@ -693,8 +856,14 @@ struct ProtectionSetupView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(isDone ? Color.accentSoft : Color.card, in: .rect(cornerRadius: 20))
                     .contentShape(.rect(cornerRadius: 20))
+                    #endif
                 }
+                #if os(iOS)
+                .buttonStyle(ProtectionButtonStyle(surface: surface, selected: isDone))
+                .accessibilityLabel(Text(verbatim: "\(s.title). \(s.path) \(s.why)"))
+                #else
                 .buttonStyle(.plain)
+                #endif
                 .accessibilityAddTraits(isDone ? .isSelected : [])
                 .accessibilityValue(isDone ? "Reviewed" : "Not reviewed")
                 .accessibilityHint(isDone ? "Removes the review mark. Your iPhone settings stay the same." : "Marks this guidance as reviewed. Your iPhone settings stay the same.")
@@ -702,7 +871,11 @@ struct ProtectionSetupView: View {
             }
             Text("Setting names can differ slightly between iOS versions. None of these settings can catch every unwanted message or call.")
                 .font(.body)
+                #if os(iOS)
+                .protectionText(on: .paper)
+                #else
                 .foregroundStyle(Color.quietInk)
+                #endif
         }
         .sensoryFeedback(.selection, trigger: done)
         .navigationTitle("iPhone settings guide")

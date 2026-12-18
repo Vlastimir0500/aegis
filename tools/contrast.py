@@ -15,7 +15,11 @@ def load(name):
     out = []
     for c in json.loads((ASSETS / f"{name}.colorset/Contents.json").read_text())["colors"]:
         k = c["color"]["components"]
+        if float(k["alpha"]) != 1 or c["color"]["color-space"] != "srgb":
+            raise ValueError(f"Expected an opaque sRGB color for {name}")
         out.append([int(k[x], 16) / 255 for x in ("red", "green", "blue")])
+    if len(out) != len(MODES):
+        raise ValueError(f"Missing appearance for {name}")
     return out
 
 
@@ -48,5 +52,8 @@ for fg, bg, need in PAIRS:
     values = [ratio(a, b) for a, b in zip(load(fg), load(bg))]
     ok = min(values) >= need
     failed += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} {fg:12} on {bg:12} need {need}: " + "  ".join(f"{m} {v:.1f}" for m, v in zip(MODES, values)))
+    if fg == "Ink" and bg in ("Paper", "Card", "AccentSoft", "AlertSoft") and round(min(values), 2) < 12.26:
+        print(f"FAIL mobile reading contrast on {bg}")
+        failed += 1
+    print(f"{'ok  ' if ok else 'FAIL'} {fg:12} on {bg:12} need {need}: " + "  ".join(f"{m} {v:.2f}" for m, v in zip(MODES, values)))
 sys.exit(bool(failed))

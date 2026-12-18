@@ -1,4 +1,13 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+
+/// Size classes describe a window. A narrow Stage Manager window is still an iPad.
+@MainActor
+enum MobileFamily {
+    static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+}
+#endif
 
 extension Color {
     /// Colors live in the asset catalog, each with light, dark, and
@@ -96,21 +105,30 @@ struct Card<Content: View>: View {
 struct Page<Content: View>: View {
     var area: String
     var spacing: CGFloat = 20
+    #if os(iOS)
+    var passage: CGRect = .null
+    var cueInstruction: CGRect = .null
+    #endif
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(iOS)
+        if MobileFamily.isPhone {
+            iPhonePage(area: area, spacing: spacing, passage: passage, cueInstruction: cueInstruction) { content }
+        } else {
+            iPadPage(area: area, spacing: spacing, passage: passage) { content }
+        }
+        #else
         ScrollView {
             VStack(alignment: .leading, spacing: spacing) { content }
                 .padding(20)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                #if os(iOS)
-                .coordinateSpace(name: "aegisPageContent")
-                #endif
         }
         .solidEdges(area)
         .background(Color.paper.ignoresSafeArea())
         .foregroundStyle(Color.ink)
+        #endif
     }
 }
 
@@ -153,20 +171,40 @@ private struct ScrollDiagnostics: ViewModifier {
 }
 
 extension View {
-    /// Keeps words readable where a scrolling page meets the bars. The system
-    /// default shows them blurred or faded.
-    @ViewBuilder func solidEdges(_ area: String) -> some View {
+    /// Rehearsal panes use the same bounded surfaces as their device's pages.
+    @MainActor @ViewBuilder func solidEdges(_ area: String) -> some View {
         #if os(iOS)
-        let solid = toolbarBackground(Color.paper, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
-        #else
-        let solid = self
-        #endif
-        if #available(iOS 26, macOS 26, *) {
-            solid.scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics(area: area))
+        if MobileFamily.isPhone {
+            mobileScroll(area).modifier(iPhoneReadingBounds())
         } else {
-            solid.modifier(ScrollDiagnostics(area: area))
+            mobileScroll(area).modifier(iPadReadingBounds())
+        }
+        #else
+        if #available(macOS 26, *) {
+            scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics(area: area))
+        } else {
+            modifier(ScrollDiagnostics(area: area))
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    @MainActor @ViewBuilder func mobileScroll(_ area: String) -> some View {
+        let surface = self
+            .scrollClipDisabled(false)
+            .scrollBounceBehavior(.basedOnSize)
+            .modifier(ScrollDiagnostics(area: area))
+            .foregroundStyle(Color.ink)
+            .background(Color.paper, ignoresSafeAreaEdges: [])
+            .toolbarBackground(Color.paper, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        if #available(iOS 26, *) {
+            surface.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            surface
         }
     }
+    #endif
 }
 
 /// One choice from a few, as full-size rows that grow with the text size.

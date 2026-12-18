@@ -33,6 +33,39 @@ class VerificationTests(unittest.TestCase):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 check_phone_results(log.replace(old, new, 1))
 
+    def test_both_mobile_suites_require_stable_layout_and_full_audit_at_every_stop(self):
+        from evidence import checkpoints, check_mobile_batches
+        for device in ("ipad", "iphone"):
+            lines = []
+            for page in checkpoints(device):
+                stops = ["opened", "0-1"]
+                if page in ("dark-protection", "check-strong"):
+                    stops.append("selected")
+                if page == "protection":
+                    stops.append("reviewed")
+                if page == "launcher":
+                    stops.extend(["1-top", "1-1"])
+                for stop in stops:
+                    key = f"{page} {stop}"
+                    lines.append(f"AEGIS_AUDIT_START [{key}]")
+                    if device == "iphone":
+                        lines.append(f"AEGIS_CUE_HEADING [{key}]")
+                    for phase in ("contrast", "remaining", "dynamicType"):
+                        lines.append(f"AEGIS_AX_BEGIN [{key} {phase}]")
+                        if phase == "dynamicType":
+                            lines.append(f"AEGIS_LAYOUT [{key}]")
+                        lines.append(f"AEGIS_AX_END [{key} {phase}] seconds=1")
+                lines.append(f"AUDITED [{page}] area 1: 2 positions")
+                if page == "launcher":
+                    lines.append(f"AUDITED [{page}] area 2: 2 positions")
+            log = "\n".join(lines)
+            check_mobile_batches(log, device)
+            for marker in ("AEGIS_LAYOUT [protection reviewed]", "AEGIS_AX_BEGIN [largest-guide opened contrast]",
+                           "AEGIS_AX_END [launcher 1-1 remaining]", "AEGIS_AX_END [check-strong selected dynamicType]",
+                           "AEGIS_AUDIT_START [dark-protection selected]"):
+                with self.subTest(device=device, marker=marker), self.assertRaises(ValueError):
+                    check_mobile_batches(log.replace(marker, ""), device)
+
     def test_every_audit_must_report_success_once(self):
         from evidence import checkpoints, audit_passed
         for platform in ("mac", "iphone", "ipad"):

@@ -40,6 +40,13 @@ struct AuditPosition: Equatable {
     var atTop: Bool { y <= Self.tolerance }
     var atBottom: Bool { end - y <= Self.tolerance }
 
+    func sameMobileStop(as previous: Self) -> Bool {
+        guard let mobile, let prior = previous.mobile else { return false }
+        return abs(y - previous.y) <= Self.tolerance && abs(end - previous.end) <= Self.tolerance &&
+            abs(mobile.height - prior.height) <= Self.tolerance &&
+            abs(mobile.top - prior.top) <= Self.tolerance && abs(mobile.bottom - prior.bottom) <= Self.tolerance
+    }
+
     /// Use the last audited offset as well as the pre-gesture reading.
     /// Dynamic Type audits can relayout a view between successive gestures.
     func advances(from previous: Self, visibleHeight: CGFloat) -> Bool {
@@ -50,6 +57,15 @@ struct AuditPosition: Equatable {
 }
 
 enum AuditGeometry {
+    static func bounded(_ area: CGRect, in window: CGRect, below bars: [CGRect]) -> Bool {
+        guard !area.isEmpty, !area.isInfinite, !window.isEmpty, !window.isInfinite,
+              window.insetBy(dx: -1, dy: -1).contains(area) else { return false }
+        return bars.allSatisfy { bar in
+            let overlap = area.intersection(bar)
+            return overlap.isNull || overlap.height <= 1 || overlap.width <= 1
+        }
+    }
+
     static func viewport(area: CGRect, window: CGRect, bar: CGRect?, keyboard: CGRect? = nil,
                          typingPosition: AuditPosition? = nil) -> CGRect? {
         var view = area.intersection(window)
@@ -79,7 +95,7 @@ enum AuditGeometry {
     }
 
     /// A vertical gesture after typing must start outside the multiline field.
-    /// The trailing margin of the message page is 20pt wide.
+    /// The narrowest phone page still leaves a 12pt trailing margin.
     static func dragX(in view: CGRect, typingOnPhone: Bool, alternate: Bool) -> CGFloat {
         if typingOnPhone { return view.maxX - min(10, view.width / 2) }
         return view.minX + view.width * (alternate ? 0.72 : 0.25)
@@ -118,7 +134,7 @@ enum AuditAreas {
         case "recovery-steps", "landscape-first-aid", "mac-first-aid": expected = "steps"
         case "trusted-empty", "trusted-saved": expected = "trusted"
         case "trusted-text-review": expected = "recipient"
-        case "protection": expected = "protection"
+        case "protection", "largest-guide": expected = "protection"
         case "independence", "empty-progress": expected = "progress"
         case "independence-explained": expected = "explanation"
         case "settings", "mac-settings": expected = "settings"

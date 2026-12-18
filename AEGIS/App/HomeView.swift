@@ -104,6 +104,10 @@ struct HomeView: View {
                         .font(.body)
                         .foregroundStyle(Color.ink)
                 }
+                #if os(iOS)
+                .foregroundStyle(Color.ink)
+                .background(Color.paper)
+                #endif
                 .padding(.top, 8)
                 Button { path.append(.story) } label: {
                     HStack(spacing: 16) {
@@ -117,7 +121,12 @@ struct HomeView: View {
                         }
                     }
                     .multilineTextAlignment(.leading)
+                    #if os(iOS)
+                    .foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    #else
                     .foregroundStyle(Color.aegis)
+                    #endif
                     .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.accentSoft, in: .rect(cornerRadius: 22))
@@ -225,6 +234,11 @@ struct HomeView: View {
                     Text(title).font(.title3)
                     if let note { Text(note).font(.body).foregroundStyle(Color.ink) }
                 }
+                #if os(iOS)
+                .foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(Color.card)
+                #endif
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if !typeSize.isAccessibilitySize {

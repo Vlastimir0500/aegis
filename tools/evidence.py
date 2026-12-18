@@ -81,7 +81,7 @@ def checkpoints(device):
     if device != "mac":
         for scenario, count in (("deliveryMessage", 5), ("videoCall", 5), ("payBill", 5), ("unfamiliarScreen", 3)):
             expected.extend(f"{scenario}-{n + 1}" for n in range(count))
-    check(len(set(expected)) == len(expected) >= (6 if device == "mac" else 60), "Incomplete audit plan")
+    check(len(set(expected)) == len(expected) >= (6 if device == "mac" else 61), "Incomplete audit plan")
     return sorted(expected)
 
 
@@ -123,34 +123,51 @@ def audit_passed(log, device):
 
 
 def check_phone_results(log):
-    """Require the full audit at every iPhone result stop, even after an AX timeout."""
-    pages = {"check-strong", "dark-protection", "message-cues", "no-cues", "largest-protection"}
-    starts = [(page, stop) for page, stop in re.findall(
-        r"^AEGIS_AUDIT_START \[([\w-]+) ([\w-]+)\]$", log, re.M) if page in pages]
+    """Validate a standalone iPhone message audit, including AX service recovery."""
+    check_mobile_batches(log, "iphone", results_only=True)
+
+
+def check_mobile_batches(log, device, *, results_only=False):
+    results = {"check-strong", "dark-protection", "message-cues", "no-cues", "largest-protection"}
+    pages = results if results_only else set(checkpoints(device))
+    starts = re.findall(r"^AEGIS_AUDIT_START \[([\w-]+) ([\w-]+)\]$", log, re.M)
+    check(len(starts) == log.count("AEGIS_AUDIT_START [") and {p for p, _ in starts} == pages,
+          f"Missing or unexpected {device} audit starts")
+    if not results_only:
+        layouts = re.findall(r"^AEGIS_LAYOUT \[([\w-]+) ([\w-]+)\]$", log, re.M)
+        check(layouts == starts and len(layouts) == log.count("AEGIS_LAYOUT ["),
+              f"Missing stable {device} layout evidence")
     expected = []
     for page in pages:
-        counts = re.findall(fr"^AUDITED \[{page}\] area 1: (\d+) positions$", log, re.M)
-        check(len(counts) == 1, f"Missing iPhone sweep for {page}")
-        stops = ["opened", *(f"0-{i}" for i in range(1, int(counts[0])))]
-        if (page, "0-top") in starts:
-            stops.insert(1, "0-top")
+        counts = re.findall(fr"^AUDITED \[{page}\] area (\d+): ([1-9]\d*) positions$", log, re.M)
+        check(len(counts) in ((1,) if page in results else (1, 2)), f"Missing {device} sweep for {page}")
+        stops = ["opened"]
+        for index, (area, count) in enumerate(counts):
+            check(int(area) == index + 1 and int(count) <= 40, f"Wrong {device} sweep on {page}")
+            if (page, f"{index}-top") in starts:
+                stops.append(f"{index}-top")
+            stops.extend(f"{index}-{i}" for i in range(1, int(count)))
+        if page == "protection":
+            stops.append("reviewed")
         if page in ("check-strong", "dark-protection"):
             stops.append("selected")
-            for stop in ("opened", "selected"):
-                check(log.count(f"AEGIS_CUE_HEADING [{page} {stop}]") == 1,
-                      f"Missing warning heading on {page} {stop}")
-        check([s for p, s in starts if p == page] == stops, f"Missing iPhone result position on {page}")
+            if device == "iphone":
+                for stop in ("opened", "selected"):
+                    check(log.count(f"AEGIS_CUE_HEADING [{page} {stop}]") == 1,
+                          f"Missing warning heading on {page} {stop}")
+        check([s for p, s in starts if p == page] == stops, f"Missing {device} position on {page}")
     for page, stop in starts:
         for phase in ("contrast", "remaining", "dynamicType"):
             key = f"{page} {stop} {phase}"
             expected.extend([("BEGIN", key), ("END", key)])
     events = re.findall(r"^AEGIS_AX_(BEGIN|END|TIMEOUT) \[([^\]\n]+)\]", log, re.M)
-    check(len(events) == log.count("AEGIS_AX_"), "Malformed iPhone AX evidence")
+    check(len(events) == log.count("AEGIS_AX_"), f"Malformed {device} AX evidence")
     for i, (event, key) in enumerate(events):
         if event == "TIMEOUT":
-            check(key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
-                  and events[i+1:i+2] == [("END", key)], "Unresolved or repeated iPhone AX timeout")
-    check([item for item in events if item[0] != "TIMEOUT"] == expected, "Incomplete iPhone audit batches")
+            check(device == "iphone" and key.split(" ")[0] in results and
+                  key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
+                  and events[i+1:i+2] == [("END", key)], f"Unresolved or repeated {device} AX timeout")
+    check([item for item in events if item[0] != "TIMEOUT"] == expected, f"Incomplete {device} audit batches")
 
 
 def manifest(folder):
@@ -226,8 +243,8 @@ def validate(folder, commit, kind):
         for device in DEVICES:
             ui_passed(read(device + ".log"), device)
             audit_passed(read(device + ".log"), device)
-            if device == "iphone":
-                check_phone_results(read("iphone.log"))
+            if device != "mac":
+                check_mobile_batches(read(device + ".log"), device)
             required = ["01-home", "06-finale", "14-summary", "33-check-link", "34-marked-words",
                         "35-recovery-steps", "36-someone-to-ask", "37-iphone-protection"]
             if device != "mac":
@@ -243,7 +260,7 @@ def validate(folder, commit, kind):
                           f"Missing selected-message contrast audit on {device} {screen}")
                 required.extend(["24-dark-home", "25-dark-message", "32-no-cues",
                                  "38-largest-protection", "39-dark-protection", "40-marked-message",
-                                 "41-unselected-message", "42-dark-marked"])
+                                 "41-unselected-message", "42-dark-marked", "43-reviewed-guide", "44-largest-guide"])
             for shot in required:
                 pics = list((folder / device).glob(shot + "*.jpg"))
                 check(pics and all(p.read_bytes()[:3] == b"\xff\xd8\xff" for p in pics), f"Missing {device} {shot}")

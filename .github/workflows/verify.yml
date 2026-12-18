@@ -113,14 +113,14 @@ jobs:
     needs: plan
     if: needs.plan.outputs.focus != '[]'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 55
+    timeout-minutes: 78
     strategy:
       fail-fast: false
       matrix:
         segment: ${{ fromJSON(needs.plan.outputs.focus) }}
     env:
       SEGMENT: ${{ matrix.segment }}
-      LIMIT: 42
+      LIMIT: 65
     steps: *apple
 
   interaction:

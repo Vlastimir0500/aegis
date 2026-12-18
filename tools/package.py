@@ -1,4 +1,4 @@
-"""Build the technical app archive only from two complete evidence sets for this HEAD."""
+"""Require local replay and two consecutive GitHub full passes for this dev revision."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -13,17 +13,23 @@ DOCS = ("docs/THIRD_PARTY_CREDITS.md", "docs/AI_USE.md")
 LIMIT = 500_000_000
 
 
-def build(portable, native):
+def build(portable, native, confirm=None):
+    from qualification import verify_pair
     commit = git("rev-parse", "HEAD")
     check(not git("status", "--porcelain", "--untracked-files=all"), "Commit all changes first")
-    for kind, directory in (("portable", portable), ("native", native)):
-        check((directory / "record.json").is_file(), f"Missing {kind} record for {commit}")
+    records = []
+    for kind, directory in (("portable", portable), ("native", native), ("native", confirm)):
+        check(directory is not None and (directory / "record.json").is_file(), f"Missing {kind} record for {commit}")
         record = validate(directory, commit, kind)
         if kind == "portable":
             check(record.get("corpora") is True, "Run the local historical message replay before packaging")
+        else:
+            records.append(record)
+    verify_pair(commit, records)
     files = git("ls-tree", "-r", "--name-only", commit, "--", *CODE, *DOCS).splitlines()
     for path in (*DOCS, "AEGIS.xcodeproj/project.pbxproj", "AEGIS.xcodeproj/xcshareddata/xcschemes/AEGIS.xcscheme",
-                 "AEGIS/App/AEGISApp.swift", "AEGISUITests/AEGISUITests.swift"):
+                 "AEGIS/App/AEGISApp.swift", "AEGIS/App/iPhonePage.swift", "AEGIS/App/iPadPage.swift",
+                 "AEGISUITests/AEGISUITests.swift"):
         check(path in files, f"Missing submission component {path}")
     target = ROOT / "AEGIS Submission.zip"
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
@@ -48,9 +54,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--portable", type=Path, default=ROOT / "build/portable")
     parser.add_argument("--native", type=Path, default=ROOT / "out")
+    parser.add_argument("--confirm", type=Path, help="Second consecutive complete dev Apple run")
     args = parser.parse_args()
     (ROOT / "build").mkdir(exist_ok=True)
     try:
-        build(args.portable, args.native)
+        build(args.portable, args.native, args.confirm)
     except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as err:
         sys.exit(f"Release blocked: {err}")

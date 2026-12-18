@@ -7,8 +7,10 @@ ALL = ("engine", *DEVICES)
 RUNNERS = ("xcode-27", "macos-26", "macos-26-intel")
 FOCUS = {
     "mac": {"testStoryEndsWithoutHelpForSomeoneWhoManagesAlone", "testProtectionFromCheckToSomeoneToAsk"},
-    "iphone": {"testDarkAppearance", "testAuditMessageResultsAndEmptyProgress", "testAuditProtection"},
-    "ipad": {"testAuditLauncherBeforeHelp", "testAuditProtection", "testDarkAppearance"},
+    "iphone": {"testDarkAppearance", "testAuditMessageResultsAndEmptyProgress", "testAuditProtection",
+               "testLargestTextStillWorks", "testLandscape"},
+    "ipad": {"testAuditLauncherBeforeHelp", "testAuditProtection", "testDarkAppearance",
+             "testLargestTextStillWorks", "testLandscape", "testAuditMessageResultsAndEmptyProgress"},
 }
 
 

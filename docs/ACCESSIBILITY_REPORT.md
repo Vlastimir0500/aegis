@@ -2,6 +2,18 @@
 
 **The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
+## Mobile reading surfaces after run 50042445967
+
+[Run 50042445967](https://github.com/Vlastimir0500/aegis/actions/runs/50042445967) tested `40ab3795`. Portable checks, 128 engine tests and both focused Mac tests passed. The iPhone keyboard and no-cues test passed. Both mobile devices failed the protection and dark appearance tests. The full matrices did not run.
+
+All 81 mobile audit requests returned without service errors. The [iPhone bundles](https://github.com/Vlastimir0500/aegis/actions/runs/50042445967/artifacts/17112671471) recorded seven contrast failures, four clipping reports for “Check who is contacting you” and a failed assertion after cue selection. The [iPad bundles](https://github.com/Vlastimir0500/aegis/actions/runs/50042445967/artifacts/17110028636) recorded 17 contrast failures and one potentially inaccessible text finding without an element or frame.
+
+On iPhone the dark reply action spanned y −36 to 24, above the reading surface at y 124. The element capture contained no text. On iPad the recording shows content moving during the combined audit at `check-strong 0-2`. The normalized offset changed from 813 to 721. A later legible capture cannot establish what the audit sampled. No finding is waived.
+
+The revised source routes by device family. iPhone and iPad each own their scroll bounds, keyboard behavior and guide rows. The iPhone cue text can use the full card width and grow vertically. Both mobile suites check viewport geometry and request contrast first, then the remaining checks, then text clipping and Dynamic Type together at each stop. The three groups must cover the full audit. Retest the reviewed guide row and the guide at maximum text size as well as keyboard entry, cue selection, dark appearance and landscape.
+
+Native verification of these changes is pending. Release requires the focused regressions and two distinct, consecutive successful full qualifications on the same `dev` commit. The release controller checks GitHub jobs and artifact digests for both runs. A rerun cannot count as a second qualification.
+
 ## iPhone investigation at 4becfbc
 
 [Run 49965567374](https://github.com/Vlastimir0500/aegis/actions/runs/49965567374) passed the engine, portable checks, both focused Mac methods and all three focused iPad methods. The three iPhone methods failed. The remaining device suites did not run. The [two iPhone XCTest bundles](https://github.com/Vlastimir0500/aegis/actions/runs/49965567374/artifacts/17077116447) have a combined archive SHA-256 of `5966de445d43655713bd1f720343b1dc9ccba3ad136dff7993f989bcef3a7b2b`.
@@ -121,7 +133,7 @@ The concern meter distinguishes filled steps from outlined empty steps. Static c
 
 Ten interaction tests run on each platform. They cover two story outcomes, assisted and independent payment, correction, returning, stopping, message analysis, the drill and the protection path through recovery and a trusted person. The contact test checks that a review identifies the recipient and describes an empty message, then cancels without opening another app. Tests use a disposable in-memory store and disable automatic narration.
 
-Each iPhone and iPad suite requests **20 tests and 60 named audit checkpoints**. The unaided launcher test selects Longer and Let me try first in Settings. It fails if a hint appears during that inspection. It then requests help and checks whether Stop stayed in reach at the same height. A separate fresh launch checks the automatic demonstration.
+Each iPhone and iPad suite requests **20 tests and 61 named audit checkpoints**. The unaided launcher test selects Longer and Let me try first in Settings. It fails if a hint appears during that inspection. It then requests help and checks whether Stop stayed in reach at the same height. A separate fresh launch checks the automatic demonstration.
 
 | iOS group | Checkpoints | Scope |
 |---|---|---|
@@ -131,7 +143,7 @@ Each iPhone and iPad suite requests **20 tests and 60 named audit checkpoints**.
 | Correction and stopping | 3 | Story correction, repeated help and stopped rehearsal |
 | Protection | 9 | Examples, strong concern, recovery menu, ongoing contact steps, empty and saved trusted lists, text review, Home with a saved person and iPhone settings guide |
 | Message results and progress | 4 | Empty progress, missing input, no familiar cues and pressure cues |
-| Display configurations | 7 | Largest Home, protection and keypad, dark protection and delivery, landscape first aid and bill launcher |
+| Display configurations | 8 | Largest Home, protection, guide and keypad, dark protection and delivery, landscape first aid and bill launcher |
 
 The largest-text test checks that SwiftUI received accessibility size 5 and completes a payment. Separate tests check the active appearance and orientation. The **11 Mac tests** include one audit test with six scroll sweeps covering Home, message result, payment recovery, Settings, the demonstrated payment launcher and the payee list. These six checks sample the Mac experience. They do not cover the full mobile test matrix.
 
@@ -139,7 +151,7 @@ The tests request [Apple’s full accessibility audit](https://developer.apple.c
 
 The opening viewport receives the full audit. During UI tests the SwiftUI scroll views publish rounded vertical offsets and ranges through automation identifiers. These identifiers carry no message text and have no spoken value. Each exposed scroll area must reach the top and bottom with overlapping samples. Two points allow for rounding. An unreadable or stalled view, a skipped interval, an interrupted audit, 40 positions without reaching the bottom or exceeding the gesture budget fails the sweep. The tests preserve the first failure and capture diagnostics. The portable geometry regression covers the Mac frame failure, offscreen controls, repeated offsets, missing geometry and gaps. It cannot verify the SwiftUI geometry callbacks on Apple hardware.
 
-## Device review still required## Device review still required
+## Device review still required
 
 1. Run every rehearsal on iPhone and iPad at default and maximum text, portrait and landscape, light and dark. Include Increase Contrast, Reduce Motion, compact iPad widths, a hardware keyboard and narrow Mac windows. Inspect each scroll edge and both columns. Look for clipping, overlap, low contrast, obscured focus and controls reachable only by swiping.
 2. Try all four assistance levels, the quiet offer, repeated help, narration on and off, the three button heights of 60, 76 and 92 points, and a declined size suggestion. Check actual width and height, including navigation, keypad, small icons, disabled controls and the pressed state. Try similar names, an incorrect amount, erase, correction, stopping and resuming. A pointer must never cover words or intercept taps.

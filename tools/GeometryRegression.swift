@@ -26,6 +26,20 @@ enum GeometryRegression {
         // A separate 44pt prediction strip occupied y=546...590. Twenty
         // drags started over the keys at y=669.34 and moved no content.
         let nav = CGRect(x: 0, y: 62, width: 402, height: 54)
+        // 50042445967. The AX scroll frame must itself exclude navigation.
+        let safe = CGRect(x: 0, y: 124, width: 402, height: 708)
+        precondition(AuditGeometry.bounded(safe, in: phone, below: [nav]))
+        precondition(!AuditGeometry.bounded(phone, in: phone, below: [nav]))
+        precondition(!AuditGeometry.bounded(.null, in: phone, below: []))
+        precondition(!AuditGeometry.bounded(safe.offsetBy(dx: 0, dy: 50), in: phone, below: []))
+        precondition(AuditAreas.ready(["protection"], for: "largest-guide"))
+        for (before, after) in [(813, 721), (859, 721), (617, 510), (889, 510), (308, 240)] {
+            let prior = AuditPosition("aegisMobile:\(before):2000:700:0:0")!
+            let moved = AuditPosition("aegisMobile:\(after):2000:700:0:0")!
+            precondition(prior.sameMobileStop(as: prior))
+            precondition(!moved.sameMobileStop(as: prior))
+            precondition(!prior.sameMobileStop(as: AuditPosition("aegisMobile:\(before):2000:690:0:0")!))
+        }
         let keys = CGRect(x: 0, y: 590, width: 402, height: 226)
         let entry = AuditAreas.parse("aegisArea:entry|aegisMobile:-116:655:430:116:328")!.1
         let editor = CGRect(x: 36, y: 331.7, width: 330, height: 99)

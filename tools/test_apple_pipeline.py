@@ -33,6 +33,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("testAuditProtection", jobs["focus-ipad"])
         self.assertIn("testDarkAppearance", jobs["focus-ipad"])
         self.assertIn("testAuditProtection", jobs["focus-iphone"])
+        for device in ("iphone", "ipad"):
+            self.assertTrue({"testAuditMessageResultsAndEmptyProgress", "testLandscape",
+                             "testLargestTextStillWorks"} <= set(jobs["focus-" + device]))
 
     def test_filtered_requests_never_expand_to_other_jobs(self):
         jobs = parts(["mac", "ipad"], ["testDrill"])

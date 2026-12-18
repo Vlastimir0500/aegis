@@ -25,7 +25,11 @@ struct RehearsalView: View {
 
     var body: some View {
         GeometryReader { space in
+            #if os(iOS)
+            let sideBySide = !MobileFamily.isPhone && space.size.width >= 760 && !typeSize.isAccessibilitySize
+            #else
             let sideBySide = space.size.width >= 760 && !typeSize.isAccessibilitySize
+            #endif
             let needsOneScroll = typeSize >= .xxLarge || space.size.height < 700
             // Keep Stop (or Skip) still when a hint arrives or the phone scrolls.
             // Short windows need room for a wrapped label and usable scroll area.

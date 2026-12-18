@@ -98,10 +98,8 @@ final class AEGISUITests: XCTestCase {
         if afterTyping {
             let keyboard = app.keyboards.firstMatch
             if keyboard.exists { keyboardFrame = keyboard.frame }
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                typingPosition = AuditAreas.parse(area.identifier)?.1
-                guard typingPosition?.mobile != nil else { return .null }
-            }
+            typingPosition = AuditAreas.parse(area.identifier)?.1
+            guard typingPosition?.mobile != nil else { return .null }
         }
         #endif
         return AuditGeometry.viewport(area: area.frame, window: windowFrame, bar: barFrame,
@@ -330,6 +328,36 @@ final class AEGISUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["concernTitle"].firstMatch.exists)
     }
 
+    #if os(iOS)
+    /// Inspect actual AX frames together. Intersecting a scroll view with the
+    /// bar for gesture planning alone would conceal a layout regression.
+    private func mobileLayout(_ screen: String) throws -> [String: AuditPosition] {
+        let window = windowFrame
+        var bars: [CGRect] = []
+        var areas: [String: AuditPosition] = [:]
+        var frames: [CGRect] = []
+        var nodes = [try app.snapshot()]
+        while let node = nodes.popLast() {
+            if node.elementType == .navigationBar { bars.append(node.frame) }
+            if node.elementType == .scrollView {
+                guard let (role, reading) = AuditAreas.parse(node.identifier),
+                      reading.mobile != nil, areas[role] == nil else {
+                    throw SweepError.missingArea(node.identifier)
+                }
+                frames.append(node.frame)
+                areas[role] = reading
+            }
+            nodes.append(contentsOf: node.children)
+        }
+        guard AuditAreas.ready(areas.keys.sorted(), for: screen) else { throw SweepError.missingArea(screen) }
+        for frame in frames where !AuditGeometry.bounded(frame, in: window, below: bars) {
+            print("AUDIT [\(screen)] scroll \(frame) outside \(window) or behind \(bars)")
+            throw SweepError.invalidViewport(frame)
+        }
+        return areas
+    }
+    #endif
+
     private func auditPosition(_ screen: String, location: String) throws -> Bool {
         print("AEGIS_AUDIT_START [\(screen) \(location)]")
         var found = 0
@@ -366,17 +394,18 @@ final class AEGISUITests: XCTestCase {
             }
         }
         #endif
-        var batches: [(String, XCUIAccessibilityAuditType)] = [("all", .all)]
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone && AuditAreas.ready(["result"], for: screen) {
-            // The AX service can expire before XCTest's own waiter. Separate
-            // contrast from the remaining work and run resizing last. Each
-            // request must complete, and the union must still be exactly .all.
-            let separate: XCUIAccessibilityAuditType = [.contrast, .dynamicType]
-            batches = [("contrast", .contrast), ("remaining", .all.subtracting(separate)),
-                       ("dynamicType", .dynamicType)]
-            XCTAssertEqual(batches.reduce(XCUIAccessibilityAuditType()) { $0.union($1.1) }, .all)
-        }
+        // XCTest can change the text size and move the ScrollView during a
+        // combined request. Check the unchanged surface first on both families.
+        let initial = try mobileLayout(screen)
+        let resizing: XCUIAccessibilityAuditType = [.textClipped, .dynamicType]
+        let batches: [(String, XCUIAccessibilityAuditType)] = [
+            ("contrast", .contrast), ("remaining", .all.subtracting(resizing.union(.contrast))),
+            ("dynamicType", resizing)
+        ]
+        XCTAssertEqual(batches.reduce(XCUIAccessibilityAuditType()) { $0.union($1.1) }, .all)
+        #else
+        let batches: [(String, XCUIAccessibilityAuditType)] = [("all", .all)]
         #endif
         for (name, types) in batches {
             let started = ProcessInfo.processInfo.systemUptime
@@ -392,7 +421,24 @@ final class AEGISUITests: XCTestCase {
                 }
             }
             do {
-                let before = name == "contrast" ? try scrollArea("result").identifier : nil
+                #if os(iOS)
+                if name != "contrast" {
+                    let current = try mobileLayout(screen)
+                    for (role, first) in initial {
+                        guard let now = current[role], now.sameMobileStop(as: first),
+                              initial.count == current.count else {
+                            print("AUDIT [\(screen) \(location)] moved before \(name): \(initial) -> \(current)")
+                            throw SweepError.missingArea(role)
+                        }
+                    }
+                    if name == "dynamicType" { print("AEGIS_LAYOUT [\(screen) \(location)]") }
+                }
+                let canRetry = name == "contrast" && UIDevice.current.userInterfaceIdiom == .phone &&
+                    AuditAreas.ready(["result"], for: screen)
+                let before = canRetry ? try scrollArea("result").identifier : nil
+                #else
+                let before: String? = nil
+                #endif
                 do {
                     try request()
                 } catch {
@@ -695,6 +741,14 @@ final class AEGISUITests: XCTestCase {
         tap("cancelTrusted")
         goBack(); try audit("home-with-trusted")
         tap("protectionSetup"); try audit("protection")
+        let setting = app.buttons["setting-unknownSenders"].firstMatch
+        XCTAssertFalse(setting.isSelected)
+        tap("setting-unknownSenders")
+        XCTAssertTrue(setting.isSelected)
+        try photo("43-reviewed-guide", showing: "setting-unknownSenders")
+        XCTAssertTrue(try auditPosition("protection", location: "reviewed"))
+        tap("setting-unknownSenders")
+        XCTAssertFalse(setting.isSelected)
     }
 
     func testAuditMessageResultsAndEmptyProgress() throws {
@@ -752,6 +806,18 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
         try photo("38-largest-protection", showing: "concernTitle")
         try audit("largest-protection")
+        goBack()
+        tap("protectionSetup")
+        // At AX5 the guide can be many viewports tall. Exercise the first
+        // control on the way in, then sweep the entire restored guide.
+        XCTAssertTrue(app.buttons["setting-unknownSenders"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["setting-unknownSenders"].isSelected)
+        tap("setting-unknownSenders")
+        XCTAssertTrue(app.buttons["setting-unknownSenders"].isSelected)
+        try photo("44-largest-guide", showing: "setting-unknownSenders")
+        tap("setting-unknownSenders")
+        XCTAssertFalse(app.buttons["setting-unknownSenders"].isSelected)
+        try audit("largest-guide")
         goBack()
         tap("sendMoney"); tap("begin"); waitForHelp(); photo("21-largest-phone")
         tap("pay"); waitForHelp(); photo("22-largest-list"); tap("patel"); waitForHelp(); photo("23-largest-keypad")

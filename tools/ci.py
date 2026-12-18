@@ -204,6 +204,19 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch
             same = next((r for r in runs if matches(r, sha, title)), None)
             check(same, "Cannot identify dispatch. Check Actions before retrying.")
         run_id = int(match[1]) if match else same["id"]
+    run = wait_for_run(sha, title, run_id, attempts, branch, "apple" if apple else "portable")
+    folder = download(run, "apple" if apple else "portable")
+    if not apple or (not tests and runner == "xcode-27" and set(platforms) == {"engine", *DEVICES}):
+        receipt = validate(folder, sha, "native" if apple else "portable")
+        if apple and "segments" in receipt:
+            check((receipt["run"], receipt["attempt"]) == (str(run_id), str(run["run_attempt"])),
+                  "Native download does not match the requested run and attempt")
+    else:
+        print("Diagnostic only. Cannot package this run.")
+
+
+def wait_for_run(sha, title, run_id, attempts, branch, kind):
+    """Monitor one run ID. Never restart an unsuccessful test to count a pass."""
     deadline = time.monotonic() + 240 * 60
     last = None
     pending_attempt = 1
@@ -212,7 +225,7 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch
         if title_pending(run, sha, title):
             time.sleep(10)
             continue
-        check(matches(run, sha, title), "Wrong workflow inputs or revision")
+        check(run["id"] == run_id and matches(run, sha, title), "Wrong workflow ID, inputs or revision")
         if run["run_attempt"] < pending_attempt:
             time.sleep(15)
             continue
@@ -224,15 +237,7 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch
             time.sleep(45)
             continue
         if run["conclusion"] == "success":
-            folder = download(run, "apple" if apple else "portable")
-            if not apple or (not tests and runner == "xcode-27" and set(platforms) == {"engine", *DEVICES}):
-                receipt = validate(folder, sha, "native" if apple else "portable")
-                if apple and "segments" in receipt:
-                    check((receipt["run"], receipt["attempt"]) == (str(run_id), str(run["run_attempt"])),
-                          "Native download does not match the requested run and attempt")
-            else:
-                print("Diagnostic only. Cannot package this run.")
-            return
+            return run
         reason = status(run)
         attempt = run["run_attempt"]
         print("Classification:", reason, flush=True)
@@ -247,7 +252,7 @@ def watch(sha, workflow, platforms, tests, runner, attempts, branch, *, dispatch
             pending_attempt = attempt + 1
             continue
         if reason != "skipped":
-            recover(run, "apple" if apple else "portable")
+            recover(run, kind)
         raise ValueError(f"{reason} on attempt {attempt}. No automatic application rerun.")
     raise TimeoutError(f"Watcher expired. Check run {run_id} before dispatching again.")
 
@@ -256,6 +261,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", help="Published branch to verify. Defaults to the current branch.")
     parser.add_argument("--portable", action="store_true")
+    parser.add_argument("--qualify", action="store_true",
+                        help="Verify two consecutive full dev runs and package only their exact SHA")
     parser.add_argument("--dispatch", action="store_true",
                         help="Allow manual dispatch if no matching dev push run exists")
     parser.add_argument("--platforms", nargs="+", choices=["engine", *DEVICES], default=["engine", *DEVICES])
@@ -267,7 +274,13 @@ def main():
     sha = git("rev-parse", "HEAD")
     branch = args.branch or git("branch", "--show-current")
     check(not git("status", "--porcelain"), "Commit edits before verifying")
-    if args.failed_from:
+    if args.qualify:
+        from qualification import qualify
+        check(branch == "dev" and not (args.portable or args.dispatch or args.failed_from or args.tests)
+              and tuple(args.platforms) == ALL and args.runner == RUNNERS[0],
+              "Qualification requires the full dev matrix without filters")
+        qualify(sha)
+    elif args.failed_from:
         broken = failed_cases(args.failed_from)
         check(broken and not args.portable and not args.tests, "No applicable failed UI cases")
         groups = {}

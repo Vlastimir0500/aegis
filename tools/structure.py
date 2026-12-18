@@ -75,8 +75,23 @@ def sources():
     files = sorted((ROOT / "AEGIS").rglob("*.swift"))
     code = "\n".join(f.read_text(encoding="utf8") for f in files)
     allowed = {"Foundation", "SwiftUI", "SwiftData", "AVFoundation", "PhotosUI", "Vision", "NaturalLanguage", "AppIntents"}
-    imports = set(re.findall(r"(?m)^\s*(?:@\w+\s+)?import\s+(\w+)", code))
-    require(imports <= allowed, f"Review imported modules {imports - allowed}")
+    for path in files:
+        body = path.read_text(encoding="utf8")
+        imports = set(re.findall(r"(?m)^\s*(?:@\w+\s+)?import\s+(\w+)", body))
+        # Only Theme needs the system device idiom. Keep the rest of the
+        # application and every engine source subject to the original list.
+        if path == APP / "Theme.swift":
+            require("#if os(iOS)\nimport UIKit" in body and "UIDevice.current.userInterfaceIdiom == .phone" in body,
+                    "Missing native mobile device routing")
+            imports.discard("UIKit")
+            require("if MobileFamily.isPhone" in body and "iPhonePage(" in body and "iPadPage(" in body
+                    and ".scrollEdgeEffectHidden(true, for: .all)" in body and ".scrollClipDisabled(false)" in body,
+                    "Review mobile layout routing, clipping and scroll edges")
+        if path.name in ("iPhonePage.swift", "iPadPage.swift"):
+            require(body.startswith("#if os(iOS)") and "ScrollView(.vertical)" in body and
+                    ".scrollDismissesKeyboard(" in body and ".clipped()" in body and ".mobileScroll(area)" in body,
+                    f"Missing bounded mobile reading surface in {path.name}")
+        require(imports <= allowed, f"Review imported modules {imports - allowed} in {path.name}")
     require(not re.search(r"\b(?:URLSession|URLRequest|WKWebView|WebView|NSURLConnection|NWConnection|AsyncImage|openURL|CKContainer|NSUbiquitousKeyValueStore|UIPasteboard|NSPasteboard)\b|https?://", code),
             "Review network, clipboard or cloud usage")
     require(not re.search(r'(?m)^\s*(?:Text|Label|Button)\(\s*""', code), "Empty English copy")
@@ -101,6 +116,7 @@ def sources():
                   "dynamicTypeSize", "targetHeight", ".isHeader", ".isSelected", "AccessibilityNotification.Announcement"):
         require(token in code, f"Missing accessibility structure {token}")
     for token in ("performAccessibilityAudit", "AccessibilityXXXL", ".landscapeLeft", ".dark",
+                  "sameMobileStop", "AuditGeometry.bounded", ".textClipped", ".dynamicType", "largest-guide",
                   "sendMoney", "deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"):
         require(token in ui, f"Missing UI coverage {token}")
     require(not re.search(r"\.dynamicTypeSize\(|\.minimumScaleFactor\(", code), "Review text scaling restrictions")
