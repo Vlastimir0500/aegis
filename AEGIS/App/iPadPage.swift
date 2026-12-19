@@ -20,6 +20,8 @@ struct iPadPage<Content: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .mobileScroll(area)
         .topRule()
+        // A scroll view that touches the bar grows behind it.
+        .padding(.top, 12)
         .background(Color.paper.ignoresSafeArea())
     }
 }

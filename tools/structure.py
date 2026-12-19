@@ -100,6 +100,13 @@ def sources():
             # invisible line. Content must run to the edge and scroll freely.
             require(not re.search(r"\.clipped\(|GeometryReader|ScrollTargetBehavior|LazyVStack", body),
                     f"Review clipping, snapping or estimated heights in {path.name}")
+            # 50435923971: without a gap under the bar the scroll view grew
+            # behind it and all five iPhone audits stopped at 0...874.
+            require(re.search(r"\.topRule\(\)\s*(?://[^\n]*\s*)?\.padding\(\.top, (?:8|12)\)", body),
+                    f"Keep the scroll view below the navigation bar in {path.name}")
+        if path.name == "RehearsalView.swift":
+            require(re.search(r'solidEdges\("combined"\)\s*#if os\(iOS\)\s*\.topRule\(\)\s*\.padding\(\.top, 8\)', body),
+                    "Keep the combined rehearsal below the navigation bar")
         require(imports <= allowed, f"Review imported modules {imports - allowed} in {path.name}")
     require(not re.search(r"\b(?:URLSession|URLRequest|WKWebView|WebView|NSURLConnection|NWConnection|AsyncImage|openURL|CKContainer|NSUbiquitousKeyValueStore|UIPasteboard|NSPasteboard)\b|https?://", code),
             "Review network, clipboard or cloud usage")

@@ -128,6 +128,10 @@ struct RehearsalView: View {
             }
             .accessibilityLabel("Practice guidance and phone")
             .solidEdges("combined")
+            #if os(iOS)
+            .topRule()
+            .padding(.top, 8)
+            #endif
             .onChange(of: model.session.stepIndex) { scroll(proxy, to: "guide", anchor: .top) }
             .onChange(of: model.corrections) { scroll(proxy, to: "feedback", anchor: .top) }
             .onChange(of: model.helpTarget) { _, id in

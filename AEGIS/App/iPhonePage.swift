@@ -19,6 +19,8 @@ struct iPhonePage<Content: View>: View {
         .scrollDismissesKeyboard(.immediately)
         .mobileScroll(area)
         .topRule()
+        // A scroll view that touches the bar grows behind it.
+        .padding(.top, 8)
         .background(Color.paper.ignoresSafeArea())
     }
 }

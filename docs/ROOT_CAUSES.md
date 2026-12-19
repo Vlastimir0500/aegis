@@ -86,6 +86,10 @@ A temporary test visited 33 scroll positions on an iPhone 17 simulator with iOS 
 
 None of these is closed until the native suites pass on one commit.
 
+## Mistakes made during this work
+
+Run 50435923971 at `65beba8` compiled, passed on the Mac and failed all five iPhone audits. Removing the old clip also removed the gap under the navigation bar. SwiftUI then extended the scroll view to the top of the window, behind the bar. The existing geometry assertion stopped every audit before contrast was tested, as intended. The gap is restored on pages and on the combined rehearsal pane, and `structure.py` now requires it.
+
 ## Limits
 
 - The pixel check measures fully visible text in scroll areas. Inside a bordered button it reads the strongest mark in each row, which can be the symbol or border.
