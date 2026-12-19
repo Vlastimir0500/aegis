@@ -739,9 +739,17 @@ final class AEGISUITests: XCTestCase {
     #if os(macOS)
     func testAuditMac() throws {
         continueAfterFailure = true
+        launch(["--type-probe"])
+        XCTAssertTrue(app.staticTexts["probe-13-regular-ink-A"].waitForExistence(timeout: 10))
+        photo("type-probe")
+        try? app.performAccessibilityAudit(for: .contrast) { issue in
+            print("AEGIS_PROBE \(issue.compactDescription) | \(issue.element?.identifier ?? "none")")
+            return false
+        }
+        app.terminate()
+        app.launchArguments = ["--ui-testing"]
         launch()
         XCTAssertTrue(app.buttons["story"].waitForExistence(timeout: 10))
-        print("AEGIS_TREE " + app.debugDescription)
         try? audit("mac-home")
         tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
         XCTAssertTrue(app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 5))
@@ -754,6 +762,7 @@ final class AEGISUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Slower"].waitForExistence(timeout: 5))
         try? audit("mac-settings")
         goBack(); tap("sendMoney"); tap("begin"); waitForHelp()
+        print("AEGIS_TREE " + app.debugDescription)
         try? audit("mac-guidance")
         photo("30-mac-guidance")
         tap("pay"); waitForHelp()

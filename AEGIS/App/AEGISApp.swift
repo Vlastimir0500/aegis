@@ -16,12 +16,39 @@ struct AEGISApp: App {
 
     var body: some Scene {
         WindowGroup {
+            if ProcessInfo.processInfo.arguments.contains("--type-probe") { TypeProbe() } else {
             HomeView()
                 .environment(model)
+            }
         }
         #if os(macOS)
         .defaultSize(width: 980, height: 820)
         #endif
+    }
+}
+
+struct TypeProbe: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(["A", "B"], id: \.self) { set in
+                ForEach([13, 15, 16, 17, 18, 20], id: \.self) { size in
+                    ForEach(["ink", "quiet"], id: \.self) { tone in
+                        HStack(spacing: 12) {
+                            ForEach(["regular", "medium", "semibold"], id: \.self) { weight in
+                                Text(set == "A" ? "Check another way first." : "Nothing unusual in this.")
+                                    .font(.system(size: CGFloat(size), weight: weight == "regular" ? .regular : weight == "medium" ? .medium : .semibold))
+                                    .foregroundStyle(tone == "ink" ? Color.ink : Color.quietInk)
+                                    .accessibilityIdentifier("probe-\(size)-\(weight)-\(tone)-\(set)")
+                                    .frame(width: 290, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.paper)
     }
 }
 
