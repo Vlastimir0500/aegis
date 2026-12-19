@@ -137,6 +137,13 @@ def check_mobile_batches(log, device, *, results_only=False):
         layouts = re.findall(r"^AEGIS_LAYOUT \[([\w-]+) ([\w-]+)\]$", log, re.M)
         check(layouts == starts and len(layouts) == log.count("AEGIS_LAYOUT ["),
               f"Missing stable {device} layout evidence")
+    def proofs(page, prefix):
+        """Extra stops that show a text which was reported while hidden."""
+        found = [s for p, s in starts if p == page and re.fullmatch(prefix + r"proof-\d+", s)]
+        check(found == [f"{prefix}proof-{i + 1}" for i in range(len(found))] and len(found) <= 20,
+              f"Wrong {device} proof stops on {page}")
+        return found
+
     expected = []
     for page in pages:
         counts = re.findall(fr"^AUDITED \[{page}\] area (\d+): ([1-9]\d*) positions$", log, re.M)
@@ -147,10 +154,11 @@ def check_mobile_batches(log, device, *, results_only=False):
             if (page, f"{index}-top") in starts:
                 stops.append(f"{index}-top")
             stops.extend(f"{index}-{i}" for i in range(1, int(count)))
+        stops.extend(proofs(page, ""))
         if page == "protection":
-            stops.append("reviewed")
+            stops.extend(["reviewed", *proofs(page, "reviewed-")])
         if page in ("check-strong", "dark-protection"):
-            stops.append("selected")
+            stops.extend(["selected", *proofs(page, "selected-")])
             if device == "iphone":
                 for stop in ("opened", "selected"):
                     check(log.count(f"AEGIS_CUE_HEADING [{page} {stop}]") == 1,
@@ -172,6 +180,7 @@ def check_mobile_batches(log, device, *, results_only=False):
     check(len(events) == log.count("AEGIS_AX_"), f"Malformed {device} AX evidence")
     # No interrupted request is accepted. A stalled one never recovers in place.
     check(events == expected, f"Incomplete or interrupted {device} audit batches")
+    check_hidden(log, device, starts)
     edges = re.findall(r"^AEGIS_EDGE \[([\w-]+) ([\w-]+)\] moved=(-?\d+) limit=(\d+) end=(true|false)$", log, re.M)
     check(len(edges) == log.count("AEGIS_EDGE ["), f"Malformed {device} edge evidence")
     for page, stop, moved, limit, end in edges:
@@ -179,6 +188,43 @@ def check_mobile_batches(log, device, *, results_only=False):
         check((page, stop) in starts and int(limit) <= (60 if end == "true" else 24) and
               abs(int(moved)) <= int(limit) + 1 and (end == "false" or int(moved) > 0),
               f"The {device} audit left its position on {page} {stop}")
+
+
+HIDDEN = re.compile(r"^AEGIS_(HIDDEN|SHOWN) \[([\w-]+) ([\w-]+)\] area=(\w+) page=(-?[\d.]+) x=(-?[\d.]+) height=([\d.]+) "
+                    r"frame=(-?[\d.]+):(-?[\d.]+) view=(-?[\d.]+):(-?[\d.]+) label='(.*)'$", re.M)
+
+
+def check_hidden(log, device, starts):
+    """A contrast finding on hidden text is a debt. Recheck its size and its payment."""
+    rows = HIDDEN.findall(log.replace("\r\n", "\n"))
+    check(len(rows) == log.count("AEGIS_HIDDEN [") + log.count("AEGIS_SHOWN ["), f"Malformed {device} hidden text evidence")
+    def visit(stop):
+        """Sweep, selected and reviewed stops keep separate accounts."""
+        head = stop.split("-")[0]
+        return head if head in ("selected", "reviewed") else "sweep"
+    entries = []
+    for kind, page, stop, area, *numbers, label in rows:
+        place, x, height, top, bottom, upper, lower = map(float, numbers)
+        check((page, stop) in starts, f"Hidden text at an unknown {device} stop on {page}")
+        check(abs(bottom - top - height) <= 0.3 and lower > upper, f"Invalid hidden text frame on {device} {page}")
+        whole = top >= upper - 0.1 and bottom <= lower + 0.1
+        if kind == "HIDDEN":
+            check(not whole and (top < upper - 0.9 or bottom > lower + 0.9) and height <= lower - upper,
+                  f"A visible text was postponed on {device} {page} {stop}")
+        else:
+            check(whole, f"A hidden text was accepted as shown on {device} {page} {stop}")
+        entries.append((kind, page, stop, area, place, x, height, label))
+    def same(a, b):
+        return (a[1], visit(a[2]), a[3], a[7]) == (b[1], visit(b[2]), b[3], b[7]) and \
+            all(abs(m - n) <= 3.1 for m, n in zip(a[4:7], b[4:7]))
+    hidden = [e for e in entries if e[0] == "HIDDEN"]
+    shown = [e for e in entries if e[0] == "SHOWN"]
+    for text in hidden:
+        paid = [e for e in shown if same(text, e)]
+        check(len(paid) == 1, f"{device} {text[1]} never showed {text[7]!r} as a whole")
+        check(not any(same(paid[0], e) and e[2] == paid[0][2] for e in hidden),
+              f"{device} {text[1]} used the reported stop as its own proof")
+    check(all(any(same(e, text) for text in hidden) for e in shown), f"Unexplained {device} proof")
 
 
 def manifest(folder):

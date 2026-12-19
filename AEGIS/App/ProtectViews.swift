@@ -407,42 +407,52 @@ struct TrustedAction<Content: View>: View {
         Button { reviewing = person } label: { content }
             .accessibilityLabel(Text(verbatim: channel == .call ? "Call \(person.name)" : "Ask \(person.name) by text"))
             .accessibilityHint("Review the name and number before you decide")
-            .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) {
-                Page(area: "recipient") {
-                    if let reviewing, app.preferences.trustedPeople.contains(reviewing),
-                       let url = channel.destination(for: reviewing) {
-                        Text(channel == .call ? "Review this call" : "Review this text")
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                        Text(verbatim: reviewing.name).font(.title2.weight(.semibold))
-                        Text(verbatim: reviewing.phone).font(.title3.monospacedDigit())
-                            .accessibilityIdentifier("trustedRecipient")
-                        Text("Check that this is a number you already trust. If you continue, AEGIS shares only the number with the other app.")
-                            .font(.title3)
-                            .accessibilityIdentifier("trustedPrivacy")
-                        if channel == .text {
-                            Text("No message or screenshot is attached. You could write “Could you call me? I need a second opinion.”")
-                                .font(.body)
-                                .accessibilityIdentifier("textPrivacy")
-                        }
-                        Text("If this device cannot make the connection, use the number above on your phone.")
-                            .font(.body).foregroundStyle(Color.quietInk)
-                        Link(destination: url) {
-                            Text(channel == .call ? "Continue to call" : "Open Messages")
-                        }
-                        .buttonStyle(MainButtonStyle())
-                        .accessibilityIdentifier("continueTrusted")
-                    } else {
-                        Text("This person is no longer available.").font(.title3)
-                    }
-                    Button("Cancel") { reviewing = nil }
-                        .buttonStyle(QuietButtonStyle())
-                        .accessibilityIdentifier("cancelTrusted")
+            // A floating card on iPad cut through the words behind it, and those
+            // pieces could not be read with VoiceOver. This decision deserves the
+            // whole screen on a phone or tablet.
+            #if os(iOS)
+            .fullScreenCover(isPresented: isReviewing) { review }
+            #else
+            .sheet(isPresented: isReviewing) { review.frame(minWidth: 420, minHeight: 500) }
+            #endif
+    }
+
+    private var isReviewing: Binding<Bool> {
+        Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })
+    }
+
+    private var review: some View {
+        Page(area: "recipient") {
+            if let reviewing, app.preferences.trustedPeople.contains(reviewing),
+               let url = channel.destination(for: reviewing) {
+                Text(channel == .call ? "Review this call" : "Review this text")
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: reviewing.name).font(.title2.weight(.semibold))
+                Text(verbatim: reviewing.phone).font(.title3.monospacedDigit())
+                    .accessibilityIdentifier("trustedRecipient")
+                Text("Check that this is a number you already trust. If you continue, AEGIS shares only the number with the other app.")
+                    .font(.title3)
+                    .accessibilityIdentifier("trustedPrivacy")
+                if channel == .text {
+                    Text("No message or screenshot is attached. You could write “Could you call me? I need a second opinion.”")
+                        .font(.body)
+                        .accessibilityIdentifier("textPrivacy")
                 }
-                #if os(macOS)
-                .frame(minWidth: 420, minHeight: 500)
-                #endif
+                Text("If this device cannot make the connection, use the number above on your phone.")
+                    .font(.body).foregroundStyle(Color.quietInk)
+                Link(destination: url) {
+                    Text(channel == .call ? "Continue to call" : "Open Messages")
+                }
+                .buttonStyle(MainButtonStyle())
+                .accessibilityIdentifier("continueTrusted")
+            } else {
+                Text("This person is no longer available.").font(.title3)
             }
+            Button("Cancel") { reviewing = nil }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("cancelTrusted")
+        }
     }
 }
 

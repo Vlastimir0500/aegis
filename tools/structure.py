@@ -54,6 +54,11 @@ def resources():
     scheme = ET.parse(ROOT / "AEGIS.xcodeproj/xcshareddata/xcschemes/AEGIS.xcscheme")
     require(scheme.find(".//TestableReference[@skipped='NO']/BuildableReference[@BlueprintName='AEGISUITests']") is not None,
             "UI suite is disabled")
+    # 50452885108: LLDB was attached to every launch and the first launch on a
+    # fresh simulator took over three minutes. Tests start the app directly.
+    action = scheme.find("TestAction")
+    require(action.get("selectedDebuggerIdentifier") == "" and "PosixSpawn" in action.get("selectedLauncherIdentifier"),
+            "UI tests must launch without a debugger")
     icons = ASSETS / "AppIcon.appiconset"
     manifest = json.loads((icons / "Contents.json").read_text(encoding="utf8"))
     for icon in manifest["images"]:
@@ -131,7 +136,11 @@ def sources():
     for token in ("accessibilityVoiceOverEnabled", "accessibilityReduceMotion", "accessibilityLabel",
                   "dynamicTypeSize", "targetHeight", ".isHeader", ".isSelected", "AccessibilityNotification.Announcement"):
         require(token in code, f"Missing accessibility structure {token}")
-    for token in ("performAccessibilityAudit", "AccessibilityXXXL", ".landscapeLeft", ".dark",
+    require(ui.count("return true") == 2 and re.search(
+                r"ledger\.postpone\(text, stop: location\) \{\s*self\.receipt\([^\n]+\)\s*return true", ui),
+            # The other one reports that a screen capture was drawn.
+            "Only a recorded debt for hidden text may defer an audit finding")
+    for token in ("performAccessibilityAudit", "showHidden(screen)", "AccessibilityXXXL", ".landscapeLeft", ".dark",
                   "sameMobileStop", "AuditGeometry.bounded", ".textClipped", ".dynamicType", "largest-guide",
                   "sendMoney", "deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"):
         require(token in ui, f"Missing UI coverage {token}")

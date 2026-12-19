@@ -57,6 +57,48 @@ def boot(udid, log):
     check(lifecycle(udid, log, "bootstatus", 360), f"Simulator failed to boot. See {log.name}")
 
 
+BUNDLE = "org.aegis.rehearsal"
+
+
+def settle(udid, log, app, *, limit=600, quick=10.0, clock=time.monotonic, sleep=time.sleep):
+    """Wait until the simulator launches the app promptly, before any test starts.
+
+    In 50452885108 bootstatus finished, but migration and indexing still kept the
+    host busy. The first XCTest launch on iPhone and on iPad then timed out after
+    three minutes. This installs and launches the same build outside XCTest, needs
+    two prompt launches in a row, and removes the app again. A test is never repeated.
+    """
+    deadline = clock() + limit
+    with log.open("a", encoding="utf8") as trace:
+        def simctl(*args, timeout):
+            start = clock()
+            try:
+                code = subprocess.call(["xcrun", "simctl", *args], stdin=subprocess.DEVNULL, stdout=trace,
+                                       stderr=subprocess.STDOUT, timeout=timeout)
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                code = str(exc)
+            elapsed = clock() - start
+            print(args[0], f"exit={code} elapsed={elapsed:.1f}s", file=trace, flush=True)
+            return code == 0, elapsed
+
+        installed, prompt = False, 0
+        while clock() < deadline:
+            installed = installed or simctl("install", udid, str(app), timeout=180)[0]
+            if installed:
+                started, elapsed = simctl("launch", udid, BUNDLE, "--ui-testing", timeout=120)
+                simctl("terminate", udid, BUNDLE, timeout=60)
+                prompt = prompt + 1 if started and elapsed <= quick else 0
+                if prompt == 2:
+                    removed, _ = simctl("uninstall", udid, BUNDLE, timeout=60)
+                    check(removed, f"Could not remove the readiness copy. See {log.name}")
+                    print("AEGIS_SIMULATOR_SETTLED", file=trace, flush=True)
+                    return
+            sleep(5)
+        print("AEGIS_SIMULATOR_ERROR did not settle", file=trace)
+        print("AEGIS_SIMULATOR_ERROR did not settle", flush=True)
+    raise ValueError(f"Simulator did not settle. See {log.name}")
+
+
 DARK_TEST = "testDarkAppearance"
 
 
@@ -264,6 +306,7 @@ def run(platforms, tests, *, segment=None):
                     try:
                         if state in ("Shutdown", "Booting"):
                             boot(udid, boot_log)
+                            settle(udid, boot_log, ROOT / "build/derived/Build/Products/Debug-iphonesimulator/AEGIS.app")
                         suite(d, ids[d], "test-without-building", "CODE_SIGNING_ALLOWED=NO", udid, fresh=fresh)
                     finally:
                         # Never shut down a pre-existing device. Avoid a second, unbounded

@@ -90,7 +90,7 @@ The portable library shares the app’s Core files. Windows can compile them dir
 
 Home leads to the checker, recovery steps and saved people. The checker can read a local example, an explicit paste or a user-selected screenshot. Local Vision recognition is cancellable and cannot replace an intervening edit. The summary uses the same assessment as the signs and address breakdown. All text is inert. A rehearsal receives a scenario identifier only. Messages and concern levels do not affect mastery.
 
-A separately saved number is rechecked against the trusted list on the review sheet. A system link is created only for the numeric call or text destination. Cancel returns without any system handoff. See the privacy report for OS storage and backup boundaries.
+A separately saved number is rechecked against the trusted list on the review screen. A system link is created only for the numeric call or text destination. Cancel returns without any system handoff. See the privacy report for OS storage and backup boundaries.
 
 The optional browser demonstration lives in `tools/preview`. Its generated lists and instructions follow the Swift sources. JavaScript regular expressions and its 5,000 UTF-16-unit limit can behave differently from Swift Unicode matching. The preview does not run Vision or the adaptive Swift engine.
 

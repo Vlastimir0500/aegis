@@ -120,29 +120,18 @@ enum AuditGeometry {
         return .drag(min(height * 0.6, max(-height * 0.6, aim)))
     }
 
-    /// How badly the edges of the screen cut through the frames of a page that
-    /// moves by `shift`. Frames use screen coordinates with the screen at zero.
+    /// What is wrong with a stop of a page that moves by `shift`. Frames use
+    /// screen coordinates with the screen at zero.
     ///
-    /// Apple's contrast request counts the colors inside the whole frame of a
-    /// text, also where it is off screen or behind the bar.
-    /// - A frame that ends 2 or 3 points above the screen never finishes and
-    ///   returns -56. All six stalls that could be measured had one.
-    /// - The part above the screen is read as black. Run 50437903792 compared
-    ///   that black with the dark page and reported 1.16 to 1.
-    /// - A text cut by the bar was not reported on the single surface, but it is
-    ///   hard to read. `whole` names texts that must never be cut there.
+    /// - A contrast request never finishes, and returns -56, when a text ends
+    ///   2 or 3 points above the screen. All six measured stalls had one.
+    /// - `whole` names texts that must never be cut by the bar.
+    ///
+    /// Other hidden text needs no special position. `ContrastLedger` handles it.
     static func edgeCost(_ frames: [CGRect], whole: [CGRect] = [], shift: CGFloat, top: CGFloat, height: CGFloat) -> Int {
-        func cut(_ frame: CGRect) -> Bool { frame.minY - shift < top - 1 && frame.maxY - shift > top + 1 }
-        return frames.reduce(200 * whole.filter(cut).count) { cost, frame in
-            guard !frame.isEmpty else { return cost }
-            let start = frame.minY - shift, end = frame.maxY - shift
-            var cost = cost
-            if hangs(start: start, end: end, height: height) { cost += 1000 }
-            if end > -7 && end < 2 { cost += 3 }
-            if start < -0.5 && end > 0.5 { cost += 30 }
-            if cut(frame) { cost += 20 }
-            return cost
-        }
+        let cut = whole.filter { $0.minY - shift < top - 1 && $0.maxY - shift > top + 1 }.count
+        let stalls = frames.filter { !$0.isEmpty && hangs(start: $0.minY - shift, end: $0.maxY - shift, height: height) }.count
+        return 1000 * stalls + 200 * cut
     }
 
     /// The bottom edge is included as a precaution. No stall was seen there.
@@ -150,18 +139,25 @@ enum AuditGeometry {
         (end > -4.5 && end < -0.4) || (start - height > 0.4 && start - height < 4.5)
     }
 
-    /// The smallest move to the best nearby position. Positive moves further
-    /// down the page. Nil means that no allowed move improves this one.
-    static func steady(_ frames: [CGRect], whole: [CGRect] = [], top: CGFloat, height: CGFloat,
-                       back: CGFloat, forward: CGFloat) -> CGFloat? {
-        func cost(_ shift: CGFloat) -> Int { edgeCost(frames, whole: whole, shift: shift, top: top, height: height) }
-        let here = cost(0)
-        guard here > 0 else { return nil }
-        let first = Int(-max(0, back)), last = Int(max(0, forward))
-        let best = (first...last).map { (CGFloat($0), cost(CGFloat($0))) }
-            .min { ($0.1, abs($0.0)) < ($1.1, abs($1.0)) }
-        guard let best, best.1 < here else { return nil }
-        return best.0
+    /// The smallest move to the best offset inside `allowed`. Nil means that
+    /// the page may stay. A page outside the range must always come back, so
+    /// a drag that gained momentum on a slow host is corrected, not accepted.
+    static func place(_ frames: [CGRect], whole: [CGRect] = [], top: CGFloat, height: CGFloat,
+                      at offset: Int, allowed: ClosedRange<Int>) -> CGFloat? {
+        func cost(_ shift: Int) -> Int { edgeCost(frames, whole: whole, shift: CGFloat(shift), top: top, height: height) }
+        guard let best = allowed.map({ $0 - offset }).map({ ($0, cost($0)) })
+            .min(by: { ($0.1, abs($0.0)) < ($1.1, abs($1.0)) }) else { return nil }
+        if allowed.contains(offset), cost(0) <= best.1 { return nil }
+        return CGFloat(best.0)
+    }
+
+    /// Offsets at which a sweep may stop after `last`. They share content with
+    /// the last stop, and the end of a page is always one of its own stops.
+    static func window(after last: AuditPosition, height: CGFloat) -> ClosedRange<Int> {
+        let target = min(CGFloat(last.end), CGFloat(last.y) + height * 0.6)
+        let low = Int((target - height * 0.2).rounded(.up)), high = Int((target + height * 0.2).rounded(.down))
+        let first = max(last.y + AuditPosition.tolerance + 1, low)
+        return min(first, last.end)...max(min(first, last.end), min(high, last.end))
     }
 
     /// Blank space under the last element at the end of a page. The audit may
@@ -182,6 +178,69 @@ enum AuditGeometry {
         if typingOnPhone { return view.maxX - min(10, view.width / 2) }
         return view.minX + view.width * (alternate ? 0.72 : 0.25)
     }
+}
+
+/// One text of a page, with the part of the screen that shows the page.
+struct PageText {
+    let role: String, id: String, label: String
+    let frame: CGRect, view: CGRect
+    let offset: Int
+
+    /// Its place on the page does not change while the page scrolls. Two texts
+    /// with the same words are therefore never confused with each other.
+    var top: CGFloat { frame.minY - view.minY + CGFloat(offset) }
+    var isWhole: Bool { !frame.isEmpty && view.insetBy(dx: -1, dy: 0).contains(frame) }
+    var fits: Bool { !frame.isEmpty && frame.height <= view.height - 2 && frame.width <= view.width + 2 }
+    /// More than rounding is missing from the screen.
+    var isCut: Bool { !frame.isEmpty && !view.insetBy(dx: -1, dy: -1).contains(frame) }
+
+    func isSame(as other: Self) -> Bool {
+        role == other.role && id == other.id && label == other.label && abs(top - other.top) <= 3 &&
+            abs(frame.minX - other.frame.minX) <= 3 && abs(frame.height - other.frame.height) <= 3 &&
+            abs(frame.width - other.frame.width) <= 3
+    }
+}
+
+/// Apple's contrast request reads the screen inside the whole frame of a text,
+/// also where the bar covers it. Run 50452885108 reported texts for which the
+/// saved picture showed the system clock, the title of the bar, or one flat
+/// color. Nothing about the text was judged there.
+///
+/// Such a finding is never dropped. It becomes a debt: the same text must be on
+/// screen as a whole during a completed contrast request that does not report
+/// it. An unpaid debt fails the test. A finding on a whole text fails at once.
+struct ContrastLedger {
+    struct Entry {
+        let text: PageText, stop: String
+    }
+    private(set) var hidden: [Entry] = []
+    private(set) var clean: [Entry] = []
+
+    /// False means that the finding counts as a failure now.
+    mutating func postpone(_ text: PageText, stop: String) -> Bool {
+        guard text.isCut, text.fits else { return false }
+        if !hidden.contains(where: { $0.stop == stop && $0.text.isSame(as: text) }) {
+            hidden.append(Entry(text: text, stop: stop))
+        }
+        return true
+    }
+
+    /// Call only after the request at this stop has completed.
+    mutating func record(_ texts: [PageText], reported: [PageText], stop: String) {
+        for text in texts where text.isWhole && !reported.contains(where: { $0.isSame(as: text) }) {
+            clean.append(Entry(text: text, stop: stop))
+        }
+    }
+
+    func proof(of text: PageText) -> Entry? { clean.first { $0.text.isSame(as: text) } }
+
+    /// Every hidden text once, with or without its proof.
+    var texts: [PageText] {
+        hidden.reduce(into: []) { list, entry in
+            if !list.contains(where: { $0.isSame(as: entry.text) }) { list.append(entry.text) }
+        }
+    }
+    var debts: [PageText] { texts.filter { proof(of: $0) == nil } }
 }
 
 /// A role remains constant as a gesture changes the measured offset.

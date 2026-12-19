@@ -173,6 +173,33 @@ class PipelineTests(unittest.TestCase):
                 native.boot("TEST", Path(tmp) / "boot.log")
             self.assertEqual(call.call_args.args[0], ["xcrun", "simctl", "bootstatus", "TEST", "-b"])
 
+    def test_simulator_must_launch_the_app_promptly_before_xctest(self):
+        """50452885108: the first launch timed out on both devices after a complete boot."""
+        def run(launches, limit=600):
+            now, commands = [0.0], []
+            times = iter(launches)
+            def call(command, **options):
+                commands.append(command[2])
+                cost = next(times, launches[-1]) if command[2] == "launch" else 1
+                now[0] += min(cost, options["timeout"])
+                if cost > options["timeout"]:
+                    raise subprocess.TimeoutExpired(command, options["timeout"])
+                return 0
+            with TemporaryDirectory() as tmp, patch.object(native.subprocess, "call", side_effect=call):
+                log = Path(tmp) / "boot.log"
+                try:
+                    native.settle("TEST", log, Path("AEGIS.app"), limit=limit, clock=lambda: now[0],
+                                  sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+                finally:
+                    text = log.read_text(encoding="utf8")
+            return commands, text
+        commands, text = run([200, 40, 3, 30, 4, 2])
+        self.assertEqual(commands.count("launch"), 6)
+        self.assertEqual((commands.count("install"), commands[-1]), (1, "uninstall"))
+        self.assertIn("AEGIS_SIMULATOR_SETTLED", text)
+        with self.assertRaisesRegex(ValueError, "did not settle"):
+            run([60])
+
     def test_parallel_job_failure_is_not_an_allocation_retry(self):
         failed = dict(id=4, conclusion="failure", steps=[], runner_name="")
         results = dict(jobs=[dict(id=1, conclusion="success"), failed, dict(failed, id=5)])

@@ -79,11 +79,42 @@ class VerificationTests(unittest.TestCase):
                         log + edge.replace("0-1", "0-9"), log + edge.replace("moved=8", "moved=")):
                 with self.subTest(device=device), self.assertRaises(ValueError):
                     check_mobile_batches(bad, device)
+            self.check_hidden_text(log, device)
             for marker in ("AEGIS_LAYOUT [protection reviewed]", "AEGIS_AX_BEGIN [largest-guide opened contrast]",
                            "AEGIS_AX_END [launcher 1-1 remaining]", "AEGIS_AX_END [check-strong selected dynamicType]",
                            "AEGIS_AUDIT_START [dark-protection selected]"):
                 with self.subTest(device=device, marker=marker), self.assertRaises(ValueError):
                     check_mobile_batches(log.replace(marker, ""), device)
+
+    def check_hidden_text(self, log, device):
+        """50452885108: the audit judged the clock instead of text under the bar."""
+        from evidence import check_mobile_batches
+        hidden = ("\nAEGIS_HIDDEN [message-cues 0-1] area=result page=157.0 x=102.0 height=24.0 "
+                  "frame=15.0:39.0 view=98.0:1180.0 label='Don’t reply [now] label='x''")
+        shown = ("\nAEGIS_SHOWN [message-cues opened] area=result page=157.0 x=102.0 height=24.0 "
+                 "frame=255.0:279.0 view=98.0:1180.0 label='Don’t reply [now] label='x''")
+        check_mobile_batches(log + hidden + shown, device)
+        visible = hidden.replace("frame=15.0:39.0", "frame=115.0:139.0")
+        for bad in (hidden, shown, visible + shown, hidden + shown + shown,
+                    hidden + shown.replace("255.0:279.0", "85.0:109.0"),    # still cut by the bar
+                    hidden + shown.replace("page=157.0", "page=357.0"),      # another text with the same words
+                    hidden + shown.replace("[now]", "[later]"), hidden + shown.replace("opened", "0-7"),
+                    hidden.replace("message-cues 0-1", "check-strong selected") + shown.replace("message-cues", "check-strong"),
+                    hidden.replace("height=24.0 frame=15.0:39.0", "height=1200.0 frame=-20.0:1180.0") + shown,
+                    hidden.replace("area=result ", "") + shown, hidden + shown.replace("opened", "0-1") + hidden):
+            with self.subTest(device=device, bad=bad), self.assertRaises(ValueError):
+                check_mobile_batches(log + bad, device)
+        # An extra stop must be complete, numbered and follow its own sweep.
+        batch = "\n".join(line for line in log.splitlines() if "[home 0-1" in line).replace("home 0-1", "home proof-1")
+        def insert(lines):
+            end = "AEGIS_AX_END [home 0-1 dynamicType] seconds=1\n"
+            self.assertEqual(log.count(end), 1)
+            return log.replace(end, end + lines + "\n")
+        check_mobile_batches(insert(batch), device)
+        for bad in (batch.replace("proof-1", "proof-2"), batch.replace("proof-1", "selected-proof-1"),
+                    batch.replace("AEGIS_PIXELS", "PIXELS"), batch.rsplit("\n", 1)[0]):
+            with self.subTest(device=device), self.assertRaises(ValueError):
+                check_mobile_batches(insert(bad), device)
 
     def test_every_audit_must_report_success_once(self):
         from evidence import checkpoints, audit_passed

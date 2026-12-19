@@ -19,6 +19,9 @@ This register covers the six `dev` runs from 2026-12-15 to 2026-12-18 whose nati
 | M9 | App layout | A heading shared a line with a symbol and could not grow at larger text sizes. | Proven, corrected in 867d875. |
 | M10 | Simulator | Dark appearance was requested but the active window stayed light, or the simulator did not start. | Proven for the state. Corrected by reading the appearance back. |
 | M11 | Hosted runner | GitHub did not allocate a macOS runner. | Proven by GitHub's own annotation. |
+| M12 | Test | A short slow drag can gain momentum on a busy host. The sweep accepted the new position or failed. It did not correct it. | Proven by the offsets recorded in run 50452885108. |
+| M13 | Test setup | The first app launch on a fresh simulator took over three minutes. The scheme attached the LLDB debugger to each launch while the simulator was still migrating and indexing. | The timeout is proven. The share of each cause is suspected. |
+| M14 | App layout | On iPad the review of a trusted contact was a floating card. It cut through the words behind it, and Apple's text detection found pieces with no accessible text. | Suspected. The capture shows the pieces, but the finding names no element, and runs 49965567374 and 50042445967 passed. |
 
 ## Register
 
@@ -78,11 +81,13 @@ A temporary test visited 33 scroll positions on an iPhone 17 simulator with iOS 
 | Mechanism | Correction | Regression |
 | --- | --- | --- |
 | M1 | iPhone and iPad use one opaque surface with outlines of at least 4.5 to 1. Bar buttons have no halo. The Mac is unchanged. | Contract in `structure.py`, all native audits |
-| M1 | Stops avoid texts that cross the top of the screen or the bar. At the end of a page the audit may step back through blank space only, recorded as `AEGIS_EDGE`. Every finding still fails. | `edges()`, `test_verification.py` |
+| M1 | A contrast finding on text that the screen does not show in full becomes a debt. The test must show the same text in full and pass a complete audit there. A finding on fully shown text fails at once. See below. | `debts()` in `GeometryRegression.swift`, `check_hidden()` in `evidence.py`, `test_verification.py` |
 | Sweep | Each drag aims at a computed position, and an overshoot is brought back. | Simulation in `edges()` |
 | M2 | Content runs to the bottom of the window. Clipping and scroll snapping were removed. | Contract in `structure.py` |
 | M4 | Stops avoid the position that never finishes. Interrupted requests are not repeated, and any −56 fails the run. | `edges()` with the recorded positions, `test_verification.py` |
-| M5 | Drag length comes from the visible area, with no momentum. | Landscape heights in `edges()` |
+| M5, M12 | Drag length comes from the visible area. Every position is measured after the drag and corrected until it is inside the allowed range. | Recorded overshoots in `edges()` |
+| M13 | Tests launch the app without a debugger. Before any test, the same build must launch promptly twice in a row outside XCTest. No test is repeated. | `test_apple_pipeline.py`, contract in `structure.py` |
+| M14 | The review fills the screen on iPhone and iPad. | Native `trusted-text-review` audit |
 | All | The test reads the captured pixels at every stop and fails below 4.5 to 1. The release gate requires this receipt for every stop. | `pixelContrast()` in `GeometryRegression.swift`, `test_verification.py` |
 
 None of these is closed until the native suites pass on one commit.
@@ -98,7 +103,28 @@ Run 50437903792 at `d980ffd` was the first full run of the new design. The Mac a
 
 Run 50446934484 was a temporary diagnostic and is not release evidence. Both iPad pages stalled again at the same offsets, 240 and 1405. After a move of 6 to 10 points the same request finished in less than a second. Across 103 measured positions, the only three stalls were the only three positions with a text ending 2 or 3 points above the screen. The rule also explains both stalls of run 50339844948 and the one of run 49965567374, which had not been used to find it.
 
+## What run 50452885108 showed
+
+Run 50452885108 at `f2cab20` had no −56 error. Avoiding the stalling positions worked. Moving away from every other edge did not.
+
+The result bundles hold the pictures that Apple's contrast request judged for its three findings:
+
+| Reported text | Device | What the picture shows |
+| --- | --- | --- |
+| "Don’t reply, tap links, pay or share codes…" | iPad | The lower half of the system date "Dec 19" and the app name in the status bar |
+| "Tap a sign to mark its words in the message." | iPhone, dark | One flat color. Every pixel is the same. |
+| "Addresses in this message" | iPhone, largest text | The clock, the Wi-Fi symbol, the title of the bar and the cut lower edge of two words |
+
+The text was behind the opaque bar each time. A flat rectangle contains no contrast to measure, and it was still reported. No color and no layout of the app can prevent that, as long as a page scrolls under a bar. Choosing other stops cannot prevent it either, because at any stop below the top of a page some text is hidden.
+
+**This changes a rule.** Until this run the handler returned `false` for every issue. It now returns `true` in one case: the issue is a contrast finding, it matches an element in the snapshot taken before the request, more than one point of that element is outside the visible part of its page, and the element is small enough to be shown in full. The finding is printed as `AEGIS_HIDDEN` and the test owes a proof. The proof is a completed contrast request during which the same text, at the same place on the page, is shown in full and is not reported. If no stop of the sweep gives it, the test scrolls to the text and runs all audit groups there. Without a proof the test fails. The release gate repeats the comparison from the printed coordinates and rejects a missing, partial or mismatched proof. The independent pixel check also measures the text where it is fully shown.
+
+A text with poor contrast therefore still fails, because it is judged where a person can read it. A text taller than the screen can never be postponed.
+
 ## Mistakes made during this work
+
+Runs up to 50452885108 tried to find scroll positions at which hidden text is not reported. The flat picture shows that this could not succeed in general.
+
 
 Repeating an interrupted contrast request, introduced at `65beba8`, could not work. Both repeats stalled and added load. It has been removed.
 
@@ -108,6 +134,6 @@ Run 50435923971 at `65beba8` compiled, passed on the Mac and failed all five iPh
 ## Limits
 
 - The pixel check measures fully visible text in scroll areas. Inside a bordered button it reads the strongest mark in each row, which can be the symbol or border.
-- Text hidden above the screen is not always reported. In the diagnostic, 11 dark frames that crossed the top edge passed. The condition that selects them is unknown, so the sweep avoids all of them where the layout allows it.
-- Very tall text at the largest size can cross the top edge at every possible stop.
+- Text hidden above the screen is not always reported. The condition that selects it is unknown.
+- Text taller than the screen cannot be shown in full. A finding on such text fails the run even if only the hidden part caused it.
 - The simulator cannot replace a review with VoiceOver on a real device.

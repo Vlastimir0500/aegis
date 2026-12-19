@@ -106,49 +106,56 @@ enum GeometryRegression {
         print("Viewport and scroll progress regressions passed")
     }
 
-    /// Recorded frames that were cut by the bar, and the landscape gap.
+    /// Recorded frames that stalled an audit, and the landscape gap.
     private static func edges() {
         func frames(_ words: [(CGFloat, CGFloat)]) -> [CGRect] {
             words.map { CGRect(x: 20, y: $0.0, width: 300, height: $0.1) }
         }
-        func cost(_ words: [(CGFloat, CGFloat)], _ shift: CGFloat = 0, top: CGFloat, height: CGFloat) -> Int {
+        func cost(_ words: [(CGFloat, CGFloat)], _ shift: CGFloat = 0, top: CGFloat = 98, height: CGFloat = 1180) -> Int {
             AuditGeometry.edgeCost(frames(words), shift: shift, top: top, height: height)
-        }
-        /// The move must exist, and must leave no more than the given cost.
-        func clears(_ words: [(CGFloat, CGFloat)], top: CGFloat, height: CGFloat, back: CGFloat = 60, forward: CGFloat = 60, limit: Int = 10) -> Bool {
-            guard let shift = AuditGeometry.steady(frames(words), top: top, height: height, back: back, forward: forward)
-            else { return false }
-            precondition(shift >= -back && shift <= forward)
-            return cost(words, shift, top: top, height: height) < limit
         }
         // Every stall that could be measured, as end of text above the screen:
         // 50446934484 and 50437903792 iPad, 50339844948 iPad, 49965567374 iPhone.
         for end in [CGFloat(-3), -2.5, -2] {
-            precondition(cost([(end - 24, 24)], top: 98, height: 1180) >= 1000)
-            precondition(clears([(end - 24, 24), (38, 60), (118, 60)], top: 98, height: 1180, back: 42, forward: 0, limit: 60))
+            let words = [(end - 24, CGFloat(24)), (38, 60), (118, 60)]
+            precondition(cost(words) >= 1000)
+            let back = AuditGeometry.place(frames(words), top: 98, height: 1180, at: 240, allowed: 198...240)!
+            precondition(back < 0 && back >= -8 && cost(words, back) == 0)
         }
         // Completed requests with text at these distances.
-        for end in [CGFloat(-7.5), -5, 0, 2.5, 8] { precondition(cost([(end - 24, 24)], top: 98, height: 1180) < 1000) }
-        // 50437903792 iPhone in dark mode: text at -26.7...37.7 was read as black.
-        precondition(cost([(-26.7, 64.4)], top: 124, height: 874) >= 30)
-        precondition(clears([(-55, 20.3), (-26.7, 64.4), (75.7, 26.3), (114, 64.3)], top: 124, height: 874,
-                            back: 56, forward: 0, limit: 30))
-        // The checked message is never traded for a better top edge.
+        for end in [CGFloat(-7.5), -5, 0, 2.5, 8] { precondition(cost([(end - 24, 24)]) == 0) }
+        // The checked message must not be cut where another offset exists.
         let message = frames([(130, 99)])
-        precondition(AuditGeometry.edgeCost(message, whole: message, shift: 30, top: 124, height: 874) > 200)
-        // 50339844948 iPhone guide text at 102...145 and iPad at 35...214,
-        // 49739080711 iPad message and 49965567374 iPhone heading.
-        precondition(clears([(69, 24), (102.3, 42.3), (170, 64)], top: 124, height: 874))
-        precondition(clears([(35, 178.5), (230, 60)], top: 98, height: 1180, back: 100, forward: 200))
-        precondition(clears([(55.5, 49), (140, 26)], top: 86, height: 1180))
-        precondition(clears([(50.3, 26.3), (96.7, 20.3)], top: 60, height: 874))
-        // Nothing is cut, so nothing moves. Very tall text stays free to scroll.
-        precondition(AuditGeometry.steady(frames([(60, 40), (130, 40)]), top: 116, height: 874, back: 60, forward: 60) == nil)
-        precondition(AuditGeometry.steady(frames([(-400, 1200)]), top: 116, height: 874, back: 60, forward: 60) == nil)
+        precondition(AuditGeometry.edgeCost(message, whole: message, shift: 30, top: 124, height: 874) == 200)
+        let cut = frames([(100, 99)])
+        precondition(AuditGeometry.place(cut, whole: cut, top: 124, height: 874, at: 500, allowed: 440...560) == -23)
+        // Nothing is wrong, so nothing moves.
+        precondition(AuditGeometry.place(frames([(60, 40), (130, 40)]), top: 116, height: 874, at: 300, allowed: 240...360) == nil)
+        // 50452885108. Short drags gained momentum on a busy host. iPad home
+        // moved 140 points where 42 were allowed, dark results 45, and iPhone
+        // landscape went from 189 to 311. Each must come back, even if the
+        // place it landed on has no problem of its own.
+        let calm = frames([(300, 60)])
+        precondition(AuditGeometry.place(calm, top: 98, height: 1180, at: 94, allowed: 192...234) == 98)
+        precondition(AuditGeometry.place(calm, top: 98, height: 1180, at: 602, allowed: 605...647) == 3)
+        let first = AuditPosition("aegisMobile:0:790:296:0:20")!
+        let range = AuditGeometry.window(after: first, height: 316)
+        precondition(range.contains(189) && !range.contains(311))
+        precondition(AuditGeometry.place(calm, top: 78, height: 402, at: 311, allowed: range)! < 0)
+        for (y, end, height) in [(0, 5, 750), (0, 72, 1082), (900, 905, 750), (0, 3507, 1082), (430, 1665, 750), (180, 494, 316)] {
+            let last = AuditPosition("aegisMobile:\(y):\(end + height):\(height):0:0")!
+            let window = AuditGeometry.window(after: last, height: CGFloat(height))
+            for offset in [window.lowerBound, window.upperBound] {
+                let stop = AuditPosition("aegisMobile:\(offset):\(end + height):\(height):0:0")!
+                precondition(stop.advances(from: last, visibleHeight: CGFloat(height)))
+                precondition(AuditGeometry.seek(from: stop, after: last, height: CGFloat(height)) == .arrived)
+            }
+        }
         // The end of a page may step back only through blank space.
         precondition(AuditGeometry.blank(below: frames([(998, 60), (1078, 60)]), bottom: 1180) == 42)
         precondition(AuditGeometry.blank(below: frames([(1100, 100)]), bottom: 1180) == 0)
-        precondition(AuditGeometry.steady(frames([(-26, 24), (1120, 60)]), top: 98, height: 1180, back: 0, forward: 0) == nil)
+        precondition(AuditGeometry.place(frames([(-26, 24), (1120, 60)]), top: 98, height: 1180, at: 240, allowed: 240...240) == nil)
+        debts()
         // 50339844948: 324 points moved through a 296 point landscape view.
         for height in [CGFloat(296), 430, 708, 758, 1054, 1082] {
             let view = CGRect(x: 0, y: 100, width: 402, height: height)
@@ -192,6 +199,43 @@ enum GeometryRegression {
         precondition(back < 0)
         precondition(AuditGeometry.travel(for: 235) == 245 && AuditGeometry.travel(for: -80) == -90 &&
                      AuditGeometry.travel(for: -13, loss: 17) == -30)
+    }
+
+    /// 50452885108: three findings on text that the screen did not show.
+    private static func debts() {
+        let pad = CGRect(x: 0, y: 98, width: 820, height: 1082), phone = CGRect(x: 0, y: 124, width: 402, height: 750)
+        func text(_ label: String, _ y: CGFloat, _ height: CGFloat, _ view: CGRect, at offset: Int) -> PageText {
+            PageText(role: "result", id: "", label: label, frame: CGRect(x: 16, y: y, width: 330, height: height), view: view, offset: offset)
+        }
+        for (hidden, shown) in [
+            (text("Don’t reply", 15, 24, pad, at: 199), text("Don’t reply", 214, 24, pad, at: 0)),
+            (text("Addresses", 12.3, 133, phone, at: 5335), text("Addresses", 300.6, 133, phone, at: 5047)),
+            (text("Tap a sign", 3.3, 20.3, phone, at: 680), text("Tap a sign", 207.3, 20.3, phone, at: 476)),
+        ] {
+            var ledger = ContrastLedger()
+            precondition(ledger.postpone(hidden, stop: "0-1") && ledger.postpone(hidden, stop: "0-1"))
+            ledger.record([hidden], reported: [hidden], stop: "0-1")
+            precondition(ledger.hidden.count == 1 && ledger.debts.count == 1)
+            // The same words elsewhere on the page pay nothing. Neither does
+            // a position where the text is still cut or was reported again.
+            ledger.record([text(shown.label, shown.frame.minY + 90, shown.frame.height, shown.view, at: shown.offset)], reported: [], stop: "a")
+            ledger.record([text(hidden.label, hidden.frame.minY + 5, hidden.frame.height, hidden.view, at: hidden.offset - 5)], reported: [], stop: "b")
+            ledger.record([shown], reported: [shown], stop: "c")
+            precondition(ledger.debts.count == 1)
+            // A whole text can never be postponed. Its finding fails at once.
+            precondition(!ledger.postpone(shown, stop: "c") && ledger.hidden.count == 1)
+            ledger.record([shown], reported: [], stop: "d")
+            precondition(ledger.debts.isEmpty && ledger.proof(of: hidden)?.stop == "d" && ledger.texts.count == 1)
+        }
+        // A stop before the finding can be the proof as well.
+        var early = ContrastLedger()
+        early.record([text("A", 200, 20, phone, at: 0)], reported: [], stop: "opened")
+        precondition(early.postpone(text("A", 100, 20, phone, at: 100), stop: "0-1") && early.debts.isEmpty)
+        // Text that can never fit, and text cut by less than a point, count now.
+        var strict = ContrastLedger()
+        precondition(!strict.postpone(text("Tall", 60, 760, phone, at: 10), stop: "0-1"))
+        precondition(!strict.postpone(text("Edge", 123.5, 20, phone, at: 10), stop: "0-1"))
+        precondition(!strict.postpone(text("None", 60, 0, phone, at: 10), stop: "0-1"))
     }
 
     /// Draws lines of words as solid strokes and reads them back.

@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 final class AEGISUITests: XCTestCase {
     private var app: XCUIApplication!
+    /// Contrast findings on hidden text of the current page, until it is shown.
+    private var ledger = ContrastLedger()
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -367,6 +369,8 @@ final class AEGISUITests: XCTestCase {
         let frames: [CGRect]
         /// The checked message. Its own assertion forbids cutting it.
         let whole: [CGRect]
+        /// The same elements with their place on the page.
+        let texts: [PageText]
     }
 
     private func readingSurface() throws -> [Surface] {
@@ -374,15 +378,20 @@ final class AEGISUITests: XCTestCase {
         let window = windowFrame
         func read(_ root: any XCUIElementSnapshot) -> Surface {
             var words: [(frame: CGRect, label: String)] = [], frames: [CGRect] = [], whole: [CGRect] = []
+            var texts: [PageText] = []
+            let view = root.frame.intersection(window)
+            let (role, reading) = AuditAreas.parse(root.identifier).map { ($0.0, $0.1.y) } ?? ("", 0)
             var nodes = [root]
             while let node = nodes.popLast() {
                 if node.elementType == .staticText, !node.label.isEmpty { words.append((node.frame, node.label)) }
-                if [.staticText, .button, .image, .textView, .textField].contains(node.elementType) { frames.append(node.frame) }
+                if [.staticText, .button, .link, .image, .textView, .textField].contains(node.elementType) {
+                    frames.append(node.frame)
+                    texts.append(PageText(role: role, id: node.identifier, label: node.label, frame: node.frame, view: view, offset: reading))
+                }
                 if node.identifier == "markedMessage" { whole.append(node.frame) }
                 nodes.append(contentsOf: node.children)
             }
-            return Surface(view: root.frame.intersection(window), role: AuditAreas.parse(root.identifier)?.0 ?? "",
-                           words: words, frames: frames, whole: whole)
+            return Surface(view: view, role: role, words: words, frames: frames, whole: whole, texts: texts)
         }
         var nodes: [any XCUIElementSnapshot] = [try app.snapshot()]
         while let node = nodes.popLast() {
@@ -397,8 +406,7 @@ final class AEGISUITests: XCTestCase {
 
     /// Measure every fully visible piece of text from the screen itself. This
     /// does not use Apple's contrast judgement, and it can only add failures.
-    private func verifyPixels(_ screen: String, location: String) throws -> Int {
-        let surfaces = try readingSurface()
+    private func verifyPixels(_ screen: String, location: String, surfaces: [Surface]) -> Int {
         let window = windowFrame
         // Redraw upright. A landscape capture can carry its turn as metadata.
         let capture = XCUIScreen.main.screenshot().image
@@ -444,19 +452,18 @@ final class AEGISUITests: XCTestCase {
         return failures
     }
 
-    /// Choose a stop where no edge of the screen cuts through a text. Only the
-    /// position changes. Every request and every finding still counts.
-    private func settle(_ role: String, _ index: Int, after last: AuditPosition, height: CGFloat) throws {
-        for _ in 0..<6 {
-            let current = try position(role, index)
-            guard !current.atTop, !current.atBottom,
-                  let surface = try readingSurface().first(where: { $0.role == role }) else { return }
-            let forward = min(CGFloat(current.end - current.y) - 4, CGFloat(last.y) + height * 0.8 - CGFloat(current.y))
-            let back = CGFloat(current.y - last.y) - 40
-            guard let shift = AuditGeometry.steady(surface.frames, whole: surface.whole, top: surface.view.minY, height: windowFrame.height,
-                                                   back: back, forward: forward) else { return }
-            nudge(try scrollArea(role), by: shift)
+    /// Bring a page to the best offset in a range, and keep correcting until it
+    /// is there. A drag can gain momentum on a busy host, so one drag proves
+    /// nothing. Only the position changes. Every request still counts.
+    private func place(_ screen: String, _ role: String, in allowed: ClosedRange<Int>) throws {
+        for _ in 0..<16 {
+            let current = try position(role, 0)
+            guard let surface = try readingSurface().first(where: { $0.role == role }) else { throw SweepError.missingArea(role) }
+            guard let shift = AuditGeometry.place(surface.frames, whole: surface.whole, top: surface.view.minY,
+                                                  height: windowFrame.height, at: current.y, allowed: allowed) else { return }
+            nudge(try scrollArea(role), by: min(surface.view.height * 0.6, max(-surface.view.height * 0.6, shift)))
         }
+        throw SweepError.stalled(screen, 0, try position(role, 0).y)
     }
 
     /// The same choice where the app itself decides the position: at the end of
@@ -466,22 +473,80 @@ final class AEGISUITests: XCTestCase {
         let start = try position(role, 0)
         guard !start.atTop, let opened = try readingSurface().first(where: { $0.role == role }) else { return }
         let blank = AuditGeometry.blank(below: opened.frames, bottom: opened.view.maxY)
-        let limit: CGFloat = start.atBottom ? min(60, blank) : 24
-        for _ in 0..<6 {
-            let current = try position(role, 0)
-            guard let surface = try readingSurface().first(where: { $0.role == role }) else { return }
-            let moved = CGFloat(start.y - current.y)
-            guard let shift = AuditGeometry.steady(surface.frames, whole: surface.whole, top: surface.view.minY, height: windowFrame.height,
-                                                   back: limit - moved, forward: (start.atBottom ? 0 : limit) + moved)
-            else { break }
-            nudge(try scrollArea(role), by: shift)
-        }
+        let limit = start.atBottom ? Int(min(60, blank)) : 24
+        try place(screen, role, in: max(0, start.y - limit)...(start.atBottom ? start.y : min(start.end, start.y + limit)))
         let moved = start.y - (try position(role, 0)).y
-        if moved != 0 { print("AEGIS_EDGE [\(screen) \(location)] moved=\(moved) limit=\(Int(limit)) end=\(start.atBottom)") }
-        if CGFloat(abs(moved)) > limit + 1 {
+        if moved != 0 { print("AEGIS_EDGE [\(screen) \(location)] moved=\(moved) limit=\(limit) end=\(start.atBottom)") }
+        if abs(moved) > limit + 1 {
             print("AUDIT [\(screen) \(location)] moved \(moved) points, more than the allowed \(limit)")
             XCTFail("The audit left the position it should examine")
         }
+    }
+
+    /// Audit one position that a tap has produced, with its own ledger.
+    private func auditHere(_ screen: String, _ location: String, role: String) throws -> Bool {
+        ledger = ContrastLedger()
+        try steady(screen, location, role: role)
+        let passed = try auditPosition(screen, location: location)
+        return try showHidden(screen, prefix: location + "-") && passed
+    }
+
+    /// Pay every debt. Each text that was reported while hidden is scrolled
+    /// into view as a whole and passes a complete audit there, or the test fails.
+    private func showHidden(_ screen: String, prefix: String = "") throws -> Bool {
+        var clean = true, visits = 0
+        while let text = ledger.debts.first {
+            visits += 1
+            guard visits <= 20 else { throw SweepError.limit(screen, 0) }
+            let role = text.role
+            var shown = false
+            for _ in 0..<40 {
+                guard let surface = try readingSurface().first(where: { $0.role == role }),
+                      let now = surface.texts.first(where: { $0.isSame(as: text) }) else { break }
+                let current = try position(role, 0)
+                // Any offset that shows the whole text will do. Aim for the middle.
+                let low = Int((now.top + now.frame.height - surface.view.height).rounded(.up)) + 2
+                let high = Int(now.top.rounded(.down)) - 2
+                let allowed = max(0, min(low, current.end))...max(0, min(max(low, high), current.end))
+                let middle = (allowed.lowerBound + allowed.upperBound) / 2, reach = min(60, allowed.count / 4)
+                if !allowed.contains(current.y) || !now.isWhole {
+                    let shift = CGFloat(middle - current.y), most = surface.view.height * 0.6
+                    nudge(try scrollArea(role), by: min(most, max(-most, shift)))
+                    continue
+                }
+                try place(screen, role, in: max(allowed.lowerBound, current.y - reach)...min(allowed.upperBound, current.y + reach))
+                shown = true
+                break
+            }
+            guard shown else {
+                print("AUDIT [\(screen)] hidden text was never shown: '\(Self.flat(text.label))'")
+                photo("audit-hidden-\(screen)-\(visits)")
+                XCTFail("A text reported while hidden could not be shown: \(text.label)")
+                return false
+            }
+            let passed = try auditPosition(screen, location: "\(prefix)proof-\(visits)")
+            clean = clean && passed
+            if ledger.proof(of: text) == nil {
+                print("AUDIT [\(screen)] fully shown text is still unproved: '\(Self.flat(text.label))'")
+                XCTFail("Contrast is unproved for \(text.label)")
+                return false
+            }
+        }
+        for text in ledger.texts {
+            if let proof = ledger.proof(of: text) { receipt("AEGIS_SHOWN", screen, proof.stop, proof.text) }
+        }
+        return clean
+    }
+
+    private static func flat(_ label: String) -> String {
+        label.components(separatedBy: .newlines).joined(separator: " ")
+    }
+
+    /// The release gate repeats the comparison from these numbers.
+    private func receipt(_ kind: String, _ screen: String, _ stop: String, _ text: PageText) {
+        func n(_ value: CGFloat) -> String { String(format: "%.1f", Double(value)) }
+        print("\(kind) [\(screen) \(stop)] area=\(text.role) page=\(n(text.top)) x=\(n(text.frame.minX)) height=\(n(text.frame.height)) " +
+              "frame=\(n(text.frame.minY)):\(n(text.frame.maxY)) view=\(n(text.view.minY)):\(n(text.view.maxY)) label='\(Self.flat(text.label))'")
     }
 
     /// Short slow drags lose some points before the page starts to move.
@@ -537,7 +602,10 @@ final class AEGISUITests: XCTestCase {
         // XCTest can change the text size and move the ScrollView during a
         // combined request. Check the unchanged surface first on both families.
         let initial = try mobileLayout(screen)
-        found += try verifyPixels(screen, location: location)
+        let surfaces = try readingSurface()
+        let texts = surfaces.flatMap(\.texts)
+        var reported: [PageText] = []
+        found += verifyPixels(screen, location: location, surfaces: surfaces)
         let resizing: XCUIAccessibilityAuditType = [.textClipped, .dynamicType]
         let batches: [(String, XCUIAccessibilityAuditType)] = [
             ("contrast", .contrast), ("remaining", .all.subtracting(resizing.union(.contrast))),
@@ -555,6 +623,22 @@ final class AEGISUITests: XCTestCase {
                     let element = issue.element.map { "\($0.elementType.rawValue) id='\($0.identifier)' label='\($0.label)' \($0.frame)" } ?? "no element"
                     let detail = "\(issue.compactDescription) | \(issue.detailedDescription) | \(element)"
                         .replacingOccurrences(of: "\n", with: " ")
+                    #if os(iOS)
+                    // Judge only what the screen shows. See ContrastLedger.
+                    if name == "contrast", issue.auditType == .contrast, let element = issue.element {
+                        let frame = element.frame, id = element.identifier, label = element.label
+                        if let text = texts.first(where: {
+                            $0.id == id && $0.label == label && abs($0.frame.minY - frame.minY) <= 2 &&
+                                abs($0.frame.minX - frame.minX) <= 2 && abs($0.frame.height - frame.height) <= 2
+                        }) {
+                            reported.append(text)
+                            if self.ledger.postpone(text, stop: location) {
+                                self.receipt("AEGIS_HIDDEN", screen, location, text)
+                                return true
+                            }
+                        }
+                    }
+                    #endif
                     print("AUDIT [\(screen) \(location)] \(detail)")
                     found += 1
                     return false
@@ -577,6 +661,12 @@ final class AEGISUITests: XCTestCase {
                 // An interrupted request is never repeated. It keeps running in
                 // the test service and slows everything that follows.
                 try request()
+                #if os(iOS)
+                if name == "contrast" {
+                    ledger.record(texts, reported: reported, stop: location)
+                    if ledger.hidden.contains(where: { $0.stop == location }) { photo("audit-hidden-\(screen)-\(location)") }
+                }
+                #endif
             } catch {
                 print("AUDIT [\(screen) \(location)] audit interrupted during \(name): \(error)")
                 photo("audit-interrupted-\(screen)-\(location)")
@@ -666,6 +756,7 @@ final class AEGISUITests: XCTestCase {
     /// scroll position, seek back through the already audited interval.
     private func audit(_ screen: String) throws {
         do {
+            ledger = ContrastLedger()
             let roles = try waitForAreas(screen)
             let count = roles.count
             let opened = try roles.enumerated().map { try position($0.element, $0.offset) }
@@ -707,21 +798,26 @@ final class AEGISUITests: XCTestCase {
                     current = try position(role, index)
                     moves = 0
                     #if os(iOS)
-                    while true {
+                    // Leave only with a reading that needs no further move.
+                    seeking: while true {
                         let next = AuditGeometry.seek(from: current, after: last, height: view.height)
-                        if next == .arrived { break }
-                        guard moves < 40 else { throw SweepError.stalled(screen, index, current.y) }
+                        guard moves < 60 else { throw SweepError.stalled(screen, index, current.y) }
                         moves += 1
                         let area = try scrollArea(role)
                         switch next {
-                        case .arrived: break
+                        case .arrived:
+                            if current.atBottom { break seeking }
+                            guard let surface = try readingSurface().first(where: { $0.role == role }),
+                                  let shift = AuditGeometry.place(surface.frames, whole: surface.whole, top: surface.view.minY,
+                                                                  height: windowFrame.height, at: current.y,
+                                                                  allowed: AuditGeometry.window(after: last, height: view.height))
+                            else { break seeking }
+                            nudge(area, by: shift)
                         case .flick(let down): drag(area, in: view, down: down, alternate: moves % 2 == 0, fast: true)
                         case .drag(let shift): nudge(area, by: shift)
                         }
                         current = try position(role, index)
                     }
-                    try settle(role, index, after: last, height: view.height)
-                    current = try position(role, index)
                     #else
                     while current.y <= last.y + AuditPosition.tolerance, !current.atBottom {
                         try move(down: true)
@@ -743,6 +839,10 @@ final class AEGISUITests: XCTestCase {
                 print("AUDITED [\(screen)] area \(index + 1): \(positions) positions")
             }
             guard try inventory() == roles else { throw SweepError.missingArea(screen) }
+            #if os(iOS)
+            let shown = try showHidden(screen)
+            clean = clean && shown
+            #endif
             if clean { print("AEGIS_AUDIT_OK [\(screen)] areas=\(count)") }
         } catch {
             print("AUDIT [\(screen)] incomplete scroll coverage: \(error)")
@@ -896,8 +996,7 @@ final class AEGISUITests: XCTestCase {
         let area = app.scrollViews.containing(.any, identifier: "markedMessage").firstMatch
         XCTAssertTrue(viewport(of: area).contains(message.frame), "The entire selected passage must be visible")
         XCTAssertTrue((app.staticTexts["markedMessage"].firstMatch.value as? String)?.contains("Selected sign") == true)
-        try steady("check-strong", "selected", role: "result")
-        XCTAssertTrue(try auditPosition("check-strong", location: "selected"))
+        XCTAssertTrue(try auditHere("check-strong", "selected", role: "result"))
         tap("openRecovery")
         XCTAssertTrue(app.buttons["mishap-stillTalking"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["openRecovery"].waitForNonExistence(timeout: 10))
@@ -920,8 +1019,7 @@ final class AEGISUITests: XCTestCase {
         tap("setting-unknownSenders")
         XCTAssertTrue(setting.isSelected)
         try photo("43-reviewed-guide", showing: "setting-unknownSenders")
-        try steady("protection", "reviewed", role: "protection")
-        XCTAssertTrue(try auditPosition("protection", location: "reviewed"))
+        XCTAssertTrue(try auditHere("protection", "reviewed", role: "protection"))
         tap("setting-unknownSenders")
         XCTAssertFalse(setting.isSelected)
     }
@@ -1029,8 +1127,7 @@ final class AEGISUITests: XCTestCase {
         let darkArea = try scrollArea("result")
         XCTAssertTrue(viewport(of: darkArea).contains(darkMessage.frame))
         XCTAssertTrue((darkMessage.value as? String)?.contains("Selected sign") == true)
-        try steady("dark-protection", "selected", role: "result")
-        XCTAssertTrue(try auditPosition("dark-protection", location: "selected"))
+        XCTAssertTrue(try auditHere("dark-protection", "selected", role: "result"))
         goBack()
         tap("deliveryMessage"); tap("begin"); waitForHelp(); photo("25-dark-message")
         try audit("dark-message")
