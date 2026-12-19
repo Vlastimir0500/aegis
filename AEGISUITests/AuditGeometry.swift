@@ -89,10 +89,10 @@ enum AuditGeometry {
         return view
     }
 
-    /// Measured in run 50433152601. A slow iPhone drag moves the page ten
-    /// points less than the finger, with no movement after it stops.
-    static func travel(for shift: CGFloat) -> CGFloat {
-        shift + (shift < 0 ? -10 : 10)
+    /// Measured in runs 50433152601 and 50446934484. A slow drag moves the page
+    /// ten points less than the finger on iPhone and about 17 less on iPad.
+    static func travel(for shift: CGFloat, loss: CGFloat = 10) -> CGFloat {
+        shift + (shift < 0 ? -loss : loss)
     }
 
     /// Start and end of one sweep drag. It moves less than the visible height,
@@ -101,16 +101,74 @@ enum AuditGeometry {
         (view.minY + view.height * 0.82, view.minY + view.height * 0.18)
     }
 
-    /// The smallest move that leaves no line of words across the top edge.
-    /// Positive moves further down the page. Nil means nothing needs to move,
-    /// or that the words are too tall to clear within the allowed distance.
-    static func clearTop(_ words: [CGRect], top: CGFloat, back: CGFloat, forward: CGFloat) -> CGFloat? {
-        func cut(_ shift: CGFloat) -> Bool {
-            words.contains { $0.minY - shift < top - 1 && $0.maxY - shift > top + 1 }
+    enum Seek: Equatable { case arrived, drag(CGFloat), flick(down: Bool) }
+
+    /// The next gesture toward a stop. The stop lies 60% of a screen below the
+    /// last audited one. Arrival needs shared content with that stop, so an
+    /// overshoot is brought back and can never leave an unaudited gap.
+    static func seek(from current: AuditPosition, after last: AuditPosition, height: CGFloat) -> Seek {
+        let target = min(CGFloat(current.end), CGFloat(last.y) + height * 0.6)
+        let left = target - CGFloat(current.y)
+        if current.advances(from: last, visibleHeight: height), current.atBottom || abs(left) <= height * 0.2 {
+            return .arrived
         }
-        guard cut(0) else { return nil }
-        let moves = words.flatMap { [$0.minY - top - 4, $0.maxY - top + 4] }
-        return moves.filter { $0 >= -max(0, back) && $0 <= max(0, forward) && !cut($0) }.min { abs($0) < abs($1) }
+        // Dynamic Type requests can return a long page to its top.
+        if abs(left) > height * 2.5 { return .flick(down: left > 0) }
+        // A drag loses up to 22 points. Aim past the end of the page, or a
+        // short remainder would never be reached. The page stops by itself.
+        let aim = target >= CGFloat(current.end) ? left + 40 : left
+        return .drag(min(height * 0.6, max(-height * 0.6, aim)))
+    }
+
+    /// How badly the edges of the screen cut through the frames of a page that
+    /// moves by `shift`. Frames use screen coordinates with the screen at zero.
+    ///
+    /// Apple's contrast request counts the colors inside the whole frame of a
+    /// text, also where it is off screen or behind the bar.
+    /// - A frame that ends 2 or 3 points above the screen never finishes and
+    ///   returns -56. All six stalls that could be measured had one.
+    /// - The part above the screen is read as black. Run 50437903792 compared
+    ///   that black with the dark page and reported 1.16 to 1.
+    /// - A text cut by the bar was not reported on the single surface, but it is
+    ///   hard to read. `whole` names texts that must never be cut there.
+    static func edgeCost(_ frames: [CGRect], whole: [CGRect] = [], shift: CGFloat, top: CGFloat, height: CGFloat) -> Int {
+        func cut(_ frame: CGRect) -> Bool { frame.minY - shift < top - 1 && frame.maxY - shift > top + 1 }
+        return frames.reduce(200 * whole.filter(cut).count) { cost, frame in
+            guard !frame.isEmpty else { return cost }
+            let start = frame.minY - shift, end = frame.maxY - shift
+            var cost = cost
+            if hangs(start: start, end: end, height: height) { cost += 1000 }
+            if end > -7 && end < 2 { cost += 3 }
+            if start < -0.5 && end > 0.5 { cost += 30 }
+            if cut(frame) { cost += 20 }
+            return cost
+        }
+    }
+
+    /// The bottom edge is included as a precaution. No stall was seen there.
+    private static func hangs(start: CGFloat, end: CGFloat, height: CGFloat) -> Bool {
+        (end > -4.5 && end < -0.4) || (start - height > 0.4 && start - height < 4.5)
+    }
+
+    /// The smallest move to the best nearby position. Positive moves further
+    /// down the page. Nil means that no allowed move improves this one.
+    static func steady(_ frames: [CGRect], whole: [CGRect] = [], top: CGFloat, height: CGFloat,
+                       back: CGFloat, forward: CGFloat) -> CGFloat? {
+        func cost(_ shift: CGFloat) -> Int { edgeCost(frames, whole: whole, shift: shift, top: top, height: height) }
+        let here = cost(0)
+        guard here > 0 else { return nil }
+        let first = Int(-max(0, back)), last = Int(max(0, forward))
+        let best = (first...last).map { (CGFloat($0), cost(CGFloat($0))) }
+            .min { ($0.1, abs($0.0)) < ($1.1, abs($1.0)) }
+        guard let best, best.1 < here else { return nil }
+        return best.0
+    }
+
+    /// Blank space under the last element at the end of a page. The audit may
+    /// step back through this space only, so everything there stays visible.
+    static func blank(below frames: [CGRect], bottom: CGFloat) -> CGFloat {
+        guard let last = frames.filter({ !$0.isEmpty }).map(\.maxY).max() else { return 0 }
+        return max(0, (bottom - last).rounded(.down))
     }
 
     static func containsCenter(_ target: CGRect, in viewport: CGRect) -> Bool {
@@ -130,14 +188,6 @@ enum AuditGeometry {
 /// The entire inventory must belong to the destination, even during a push.
 enum AuditAreas {
     static func prefix(_ role: String) -> String { "aegisArea:\(role)|" }
-
-    /// Only an interrupted service request with no findings can be repeated.
-    /// Exact identity includes every page, offset, content size and inset.
-    static func sameContrastRequest(error: NSError, findings: Int, before: [String], after: [String]) -> Bool {
-        error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 &&
-            findings == 0 && !before.isEmpty && before == after &&
-            before.allSatisfy { parse($0)?.1.mobile != nil }
-    }
 
     static func parse(_ id: String) -> (String, AuditPosition)? {
         let parts = id.split(separator: "|", maxSplits: 1)

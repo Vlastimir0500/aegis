@@ -27,8 +27,8 @@ class VerificationTests(unittest.TestCase):
         check_phone_results(log)
         end = "AEGIS_AX_END [dark-protection 0-1 contrast]"
         expired = "AEGIS_AX_TIMEOUT [dark-protection 0-1 contrast] code=-56\n"
-        check_phone_results(log.replace(end, expired + end))
-        for old, new in ((end, expired), (end, expired * 2 + end), (" remaining]", " contrast]"),
+        # 50437903792: a repeated request stalled again, so none is accepted.
+        for old, new in ((end, expired), (end, expired + end), (end, expired * 2 + end), (" remaining]", " contrast]"),
                          (" dynamicType]", "]"), ("AEGIS_CUE_HEADING", "missing"),
                          ("0-1", "0-2"), ("2 positions", "3 positions"),
                          ("failures=0", "failures=1"), ("weakest=8.30", "weakest=4.49"), ("words=4", "words=0"),
@@ -70,11 +70,13 @@ class VerificationTests(unittest.TestCase):
                     end = f"AEGIS_AX_END [{key}]"
                     changed = changed.replace(end, f"AEGIS_AX_TIMEOUT [{key}] code=-56\n" + end)
                 return changed
-            # 50339844948 was an iPad, so both families record the same recovery.
-            stalls = ["check-strong 0-1 contrast", "dark-protection 0-1 contrast", "home 0-1 contrast",
-                      "recovery 0-1 contrast"]
-            check_mobile_batches(interrupted(*stalls[:3]), device)
-            for bad in (interrupted(*stalls), interrupted("home 0-1 remaining"), interrupted("home 0-1 dynamicType")):
+            edge = "\nAEGIS_EDGE [home 0-1] moved=8 limit=42 end=true"
+            check_mobile_batches(log + edge + "\nAEGIS_EDGE [home opened] moved=-9 limit=24 end=false", device)
+            # 50437903792: a repeated request stalled again and kept running.
+            for bad in (interrupted("home 0-1 contrast"), interrupted("home 0-1 remaining"),
+                        log + edge.replace("moved=8", "moved=44"), log + edge.replace("moved=8", "moved=-8"),
+                        log + edge.replace("42", "90"), log + edge.replace("true", "false"),
+                        log + edge.replace("0-1", "0-9"), log + edge.replace("moved=8", "moved=")):
                 with self.subTest(device=device), self.assertRaises(ValueError):
                     check_mobile_batches(bad, device)
             for marker in ("AEGIS_LAYOUT [protection reviewed]", "AEGIS_AX_BEGIN [largest-guide opened contrast]",

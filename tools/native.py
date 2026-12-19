@@ -214,7 +214,10 @@ def run(platforms, tests, *, segment=None):
                 bundle = folder / (device + ".xcresult")
                 only = ["-only-testing:AEGISUITests/AEGISUITests/" + test for test in methods]
                 command = project + ["-destination", destination, "-parallel-testing-enabled", "NO",
-                                     "-resultBundlePath", bundle, signing, *only, action]
+                                     "-resultBundlePath", bundle,
+                                     # 50437903792 spent ten minutes of the job on a failed system
+                                     # report. The stall sampler records the processes instead.
+                                     "-collect-test-diagnostics", "never", signing, *only, action]
                 with StallSampler(out / (device + ".log"), out, device):
                     code = subprocess.call(command, stdout=stream, stderr=subprocess.STDOUT)
                 if bundle.exists():

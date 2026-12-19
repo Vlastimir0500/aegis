@@ -123,12 +123,8 @@ def audit_passed(log, device):
 
 
 def check_phone_results(log):
-    """Validate a standalone iPhone message audit, including AX service recovery."""
+    """Validate a standalone iPhone message audit."""
     check_mobile_batches(log, "iphone", results_only=True)
-
-
-# 50339844948 lost two requests on one iPad. More than that is an unhealthy host.
-MAX_INTERRUPTIONS = 3
 
 
 def check_mobile_batches(log, device, *, results_only=False):
@@ -174,14 +170,15 @@ def check_mobile_batches(log, device, *, results_only=False):
             expected.extend([("BEGIN", key), ("END", key)])
     events = re.findall(r"^AEGIS_AX_(BEGIN|END|TIMEOUT) \[([^\]\n]+)\]", log, re.M)
     check(len(events) == log.count("AEGIS_AX_"), f"Malformed {device} AX evidence")
-    for i, (event, key) in enumerate(events):
-        if event == "TIMEOUT":
-            # One unchanged contrast request may follow a service interruption.
-            check(key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
-                  and events[i+1:i+2] == [("END", key)], f"Unresolved or repeated {device} AX timeout")
-    check(sum(event == "TIMEOUT" for event, _ in events) <= MAX_INTERRUPTIONS,
-          f"Too many {device} AX interruptions to rely on the service")
-    check([item for item in events if item[0] != "TIMEOUT"] == expected, f"Incomplete {device} audit batches")
+    # No interrupted request is accepted. A stalled one never recovers in place.
+    check(events == expected, f"Incomplete or interrupted {device} audit batches")
+    edges = re.findall(r"^AEGIS_EDGE \[([\w-]+) ([\w-]+)\] moved=(-?\d+) limit=(\d+) end=(true|false)$", log, re.M)
+    check(len(edges) == log.count("AEGIS_EDGE ["), f"Malformed {device} edge evidence")
+    for page, stop, moved, limit, end in edges:
+        # At the end of a page the audit may step back through blank space only.
+        check((page, stop) in starts and int(limit) <= (60 if end == "true" else 24) and
+              abs(int(moved)) <= int(limit) + 1 and (end == "false" or int(moved) > 0),
+              f"The {device} audit left its position on {page} {stop}")
 
 
 def manifest(folder):
