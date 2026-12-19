@@ -207,7 +207,7 @@ struct RehearsalView: View {
             .buttonStyle(QuietButtonStyle())
         }
         .padding(14)
-        .background(Color.card, in: .rect(cornerRadius: 22))
+        .panel(.card, radius: 22)
     }
 }
 

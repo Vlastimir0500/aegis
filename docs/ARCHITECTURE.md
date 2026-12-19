@@ -96,7 +96,7 @@ The optional browser demonstration lives in `tools/preview`. Its generated lists
 
 ## Verification boundary
 
-On iOS, Page selects iPhonePage or iPadPage from the device family. Each owns its scroll view, keyboard dismissal, navigation clearance, width and scroll targets. A narrow iPad window still uses the tablet layout. Rehearsals use the same device-specific bounds on their own scrolling panes. Only the background extends outside the safe area. The Mac retains its AppKit window geometry and SwiftUI scroll treatment.
+On iOS, Page selects iPhonePage or iPadPage from the device family. Each owns its scroll view, keyboard dismissal, margins and width. Both use one opaque surface, so panels are outlined instead of filled, and content runs to the bottom of the window. Scrolling is never snapped. A narrow iPad window still uses the tablet layout. Rehearsals use the same surface on their own scrolling panes. Only the background extends outside the safe area. The Mac retains its AppKit window geometry and SwiftUI scroll treatment.
 
 During UI tests each scroll view publishes its offset and range in an automation identifier. XCTest takes snapshots of actual scroll and navigation frames, uses real gestures and runs the full accessibility audit. The development host can exercise the geometry calculations. Message entry, analysis and editing share one local draft. A result removes the composer from the layout. Edit returns to the draft and clearing or leaving discards it. The checker cancels pending image recognition when analysis starts.
 

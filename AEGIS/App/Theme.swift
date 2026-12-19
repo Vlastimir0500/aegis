@@ -14,17 +14,35 @@ extension Color {
     /// high-contrast values. `tools/contrast.py` checks every pairing.
     static let aegis = Color("AccentColor")
     static let paper = Color("Paper")
-    static let card = Color("Card")
     static let ink = Color("Ink")
     static let quietInk = Color("QuietInk")
-    static let line = Color("Line")
     static let caution = Color("Caution")
     static let alert = Color("Alert")
+
+    #if os(iOS)
+    // iPhone and iPad use one opaque surface. Two pale colors side by side are
+    // hard to tell apart, and at a scroll edge they can be mistaken for text
+    // and its background. Strong outlines separate the parts instead.
+    static let card = paper, accentSoft = paper, cautionSoft = paper, alertSoft = paper
+    static let line = quietInk
+    #else
+    static let card = Color("Card")
+    static let line = Color("Line")
     static let accentSoft = Color("AccentSoft")
     static let cautionSoft = Color("CautionSoft")
     static let alertSoft = Color("AlertSoft")
+    #endif
 
     static func brand(_ i: Int) -> Color { Color("Brand\(i % 3)") }
+}
+
+/// The system placeholder is too faint on the mobile surface.
+func fieldPrompt(_ words: LocalizedStringKey) -> Text? {
+    #if os(iOS)
+    Text(words).foregroundStyle(Color.quietInk)
+    #else
+    nil
+    #endif
 }
 
 extension EnvironmentValues {
@@ -97,7 +115,34 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) { content }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: .rect(cornerRadius: 20))
+            .panel(.card, radius: 20)
+    }
+}
+
+extension View {
+    /// The Mac fills a panel. The phone and tablet outline it on the same paper.
+    @ViewBuilder func panel(_ fill: Color, radius: CGFloat, edge: Color = .line, width: CGFloat = 1.5) -> some View {
+        #if os(iOS)
+        background(Color.paper, in: .rect(cornerRadius: radius))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius).strokeBorder(edge, lineWidth: width)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        #else
+        background(fill, in: .rect(cornerRadius: radius))
+        #endif
+    }
+}
+
+/// Separates rows. The system separator is too faint for the mobile surface.
+struct RowRule: View {
+    var body: some View {
+        #if os(iOS)
+        Rectangle().fill(Color.line).frame(height: 1).accessibilityHidden(true)
+        #else
+        Divider().accessibilityHidden(true)
+        #endif
     }
 }
 
@@ -167,7 +212,7 @@ private struct ScrollDiagnostics: ViewModifier {
 }
 
 extension View {
-    /// Rehearsal panes use the same bounded surfaces as their device's pages.
+    /// Rehearsal panes use the same opaque surface as their device's pages.
     @MainActor @ViewBuilder func solidEdges(_ area: String) -> some View {
         #if os(iOS)
         mobileScroll(area).background(Color.paper.ignoresSafeArea())
@@ -181,6 +226,15 @@ extension View {
     }
 
     #if os(iOS)
+    /// A visible edge under the bar shows where a page continues.
+    func topRule() -> some View {
+        overlay(alignment: .top) {
+            Rectangle().fill(Color.line).frame(height: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     @MainActor @ViewBuilder func mobileScroll(_ area: String) -> some View {
         let surface = self
             .scrollClipDisabled(false)
@@ -198,6 +252,75 @@ extension View {
     }
     #endif
 }
+
+#if os(iOS)
+/// Bar controls are plain symbols on paper, without a translucent halo.
+struct PlainBarItem<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    @ViewBuilder let content: Content
+
+    var body: some ToolbarContent {
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: placement) { content }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { content }
+        }
+    }
+}
+
+/// Every pushed page has the same plain Back button. Swiping back still works.
+struct PlainBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                PlainBarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.backward")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
+                    .accessibilityIdentifier("back")
+                }
+            }
+            .background { SwipeBack().accessibilityHidden(true) }
+    }
+}
+
+/// UIKit turns off the edge swipe when the system Back button is hidden.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ controller: Finder, context: Context) {}
+
+    final class Finder: UIViewController, UIGestureRecognizerDelegate {
+        private weak var original: (any UIGestureRecognizerDelegate)?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate !== self else { return }
+            original = swipe.delegate
+            swipe.delegate = self
+            swipe.isEnabled = true
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self else { return }
+            swipe.delegate = original
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+#endif
 
 /// One choice from a few, as full-size rows that grow with the text size.
 struct Choices<Value: Hashable>: View {

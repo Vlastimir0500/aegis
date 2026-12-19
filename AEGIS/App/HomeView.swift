@@ -91,11 +91,11 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     row("Let your iPhone help too", "lock.shield", .protection, id: "protectionSetup")
                     if app.preferences.trusted != nil {
-                        Divider().padding(.leading, 64).accessibilityHidden(true)
+                        RowRule().padding(.leading, 64)
                         row("People to ask", "person.2", .trusted, id: "trusted")
                     }
                 }
-                .background(Color.card, in: .rect(cornerRadius: 22))
+                .panel(.card, radius: 22)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Practice").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -129,7 +129,7 @@ struct HomeView: View {
                     #endif
                     .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.accentSoft, in: .rect(cornerRadius: 22))
+                    .panel(.accentSoft, radius: 22, edge: .aegis)
                     .contentShape(.rect(cornerRadius: 22))
                 }
                 .buttonStyle(PressableStyle())
@@ -139,19 +139,19 @@ struct HomeView: View {
 
                 VStack(spacing: 0) {
                     ForEach(ScenarioID.allCases, id: \.self) { s in
-                        if s != ScenarioID.allCases.first { Divider().padding(.leading, 64).accessibilityHidden(true) }
+                        if s != ScenarioID.allCases.first { RowRule().padding(.leading, 64) }
                         row(s.title, s.symbol, .rehearsal(s), id: s.rawValue,
                             note: !app.learner.records.isEmpty && s == app.learner.suggestion ? "A good one for today" : nil)
                     }
                 }
-                .background(Color.card, in: .rect(cornerRadius: 22))
+                .panel(.card, radius: 22)
 
                 VStack(spacing: 0) {
                     row("Practice reading messages", "envelope.open", .drill, id: "drill")
-                    Divider().padding(.leading, 64).accessibilityHidden(true)
+                    RowRule().padding(.leading, 64)
                     row("My independence", "circle.dotted.circle", .progress, id: "progress")
                 }
-                .background(Color.card, in: .rect(cornerRadius: 22))
+                .panel(.card, radius: 22)
             }
             #if os(macOS)
             .accessibilityLabel("AEGIS home")
@@ -161,25 +161,20 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                Button("Settings", systemImage: "gearshape") { path.append(.settings) }
-                    .accessibilityLabel("Settings")
-                    .accessibilityHint("Change guidance, button size or saved data")
-                    .accessibilityIdentifier("settings")
+                #if os(iOS)
+                PlainBarItem(placement: .topBarTrailing) {
+                    settingsButton.labelStyle(.iconOnly).foregroundStyle(Color.ink).frame(minWidth: 44, minHeight: 44)
+                }
+                #else
+                settingsButton
+                #endif
             }
             .navigationDestination(for: Destination.self) { d in
-                switch d {
-                case .story: StoryView()
-                case .rehearsal(let s): RehearsalFlow(scenario: s)
-                case .checkMessage: MessageCheckView { path = [.rehearsal($0)] }
-                case .drill: DrillView()
-                case .progress: IndependenceView()
-                case .explanation: ExplanationView()
-                case .settings: SettingsView()
-                case .recovery: RecoveryView()
-                case .recoverySteps(let m): RecoveryStepsView(mishap: m)
-                case .trusted: TrustedPeopleView()
-                case .protection: ProtectionSetupView()
-                }
+                #if os(iOS)
+                destination(d).modifier(PlainBack())
+                #else
+                destination(d)
+                #endif
             }
         }
         #if os(macOS)
@@ -203,6 +198,29 @@ struct HomeView: View {
         }
     }
 
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape") { path.append(.settings) }
+            .accessibilityLabel("Settings")
+            .accessibilityHint("Change guidance, button size or saved data")
+            .accessibilityIdentifier("settings")
+    }
+
+    @ViewBuilder private func destination(_ d: Destination) -> some View {
+        switch d {
+        case .story: StoryView()
+        case .rehearsal(let s): RehearsalFlow(scenario: s)
+        case .checkMessage: MessageCheckView { path = [.rehearsal($0)] }
+        case .drill: DrillView()
+        case .progress: IndependenceView()
+        case .explanation: ExplanationView()
+        case .settings: SettingsView()
+        case .recovery: RecoveryView()
+        case .recoverySteps(let m): RecoveryStepsView(mishap: m)
+        case .trusted: TrustedPeopleView()
+        case .protection: ProtectionSetupView()
+        }
+    }
+
     private func tileLabel(_ title: String, _ symbol: String, tint: Color, soft: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: symbol).font(.title).foregroundStyle(tint).accessibilityHidden(true)
@@ -210,7 +228,7 @@ struct HomeView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
-        .background(soft, in: .rect(cornerRadius: 22))
+        .panel(soft, radius: 22, edge: tint)
         .contentShape(.rect(cornerRadius: 22))
     }
 

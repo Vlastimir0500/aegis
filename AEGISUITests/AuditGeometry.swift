@@ -89,6 +89,30 @@ enum AuditGeometry {
         return view
     }
 
+    /// Measured in run 50433152601. A slow iPhone drag moves the page ten
+    /// points less than the finger, with no movement after it stops.
+    static func travel(for shift: CGFloat) -> CGFloat {
+        shift + (shift < 0 ? -10 : 10)
+    }
+
+    /// Start and end of one sweep drag. It moves less than the visible height,
+    /// so neighbouring stops always share content, in any orientation.
+    static func dragPath(in view: CGRect) -> (low: CGFloat, high: CGFloat) {
+        (view.minY + view.height * 0.82, view.minY + view.height * 0.18)
+    }
+
+    /// The smallest move that leaves no line of words across the top edge.
+    /// Positive moves further down the page. Nil means nothing needs to move,
+    /// or that the words are too tall to clear within the allowed distance.
+    static func clearTop(_ words: [CGRect], top: CGFloat, back: CGFloat, forward: CGFloat) -> CGFloat? {
+        func cut(_ shift: CGFloat) -> Bool {
+            words.contains { $0.minY - shift < top - 1 && $0.maxY - shift > top + 1 }
+        }
+        guard cut(0) else { return nil }
+        let moves = words.flatMap { [$0.minY - top - 4, $0.maxY - top + 4] }
+        return moves.filter { $0 >= -max(0, back) && $0 <= max(0, forward) && !cut($0) }.min { abs($0) < abs($1) }
+    }
+
     static func containsCenter(_ target: CGRect, in viewport: CGRect) -> Bool {
         !target.isEmpty && !target.isInfinite && !viewport.isNull &&
             viewport.contains(CGPoint(x: target.midX, y: target.midY))
@@ -108,11 +132,11 @@ enum AuditAreas {
     static func prefix(_ role: String) -> String { "aegisArea:\(role)|" }
 
     /// Only an interrupted service request with no findings can be repeated.
-    /// Exact identity includes the page, offset, content size and both insets.
-    static func sameContrastRequest(error: NSError, findings: Int, before: String, after: String) -> Bool {
+    /// Exact identity includes every page, offset, content size and inset.
+    static func sameContrastRequest(error: NSError, findings: Int, before: [String], after: [String]) -> Bool {
         error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 &&
-            findings == 0 && before == after && parse(before)?.0 == "result" &&
-            parse(before)?.1.mobile != nil
+            findings == 0 && !before.isEmpty && before == after &&
+            before.allSatisfy { parse($0)?.1.mobile != nil }
     }
 
     static func parse(_ id: String) -> (String, AuditPosition)? {

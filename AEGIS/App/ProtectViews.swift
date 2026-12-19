@@ -138,7 +138,7 @@ struct MarkedMessage: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: .rect(cornerRadius: 18))
+            .panel(.card, radius: 18)
             #else
             Text(marked)
                 .font(.title3)
@@ -174,7 +174,12 @@ struct MarkedMessage: View {
             a[r].foregroundColor = Color.ink
             a[r].underlineStyle = Text.LineStyle.single
             if isSelected {
+                #if os(iOS)
+                a[r].foregroundColor = Color.paper
+                a[r].backgroundColor = Color.aegis
+                #else
                 a[r].backgroundColor = assessment.concern.soft
+                #endif
                 a[r].inlinePresentationIntent = .stronglyEmphasized
             }
         }
@@ -207,13 +212,8 @@ private struct ProtectionButtonStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(18)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-            .background(surface, in: .rect(cornerRadius: 20))
-            .overlay {
-                if selected || configuration.isPressed {
-                    RoundedRectangle(cornerRadius: 20)
-                        .strokeBorder(Color.aegis, lineWidth: configuration.isPressed ? 4 : 3)
-                }
-            }
+            .panel(surface, radius: 20, edge: selected || configuration.isPressed ? .aegis : .line,
+                   width: configuration.isPressed ? 5 : selected ? 4 : 1.5)
             .contentShape(.rect(cornerRadius: 20))
     }
 }
@@ -524,16 +524,16 @@ struct TrustedPeopleView: View {
                     Text(app.preferences.trustedPeople.isEmpty ? "Add a person" : "Add another person")
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
-                    TextField("Name", text: $name)
+                    TextField("Name", text: $name, prompt: fieldPrompt("Name"))
                         .font(.title3)
                         .padding(16)
-                        .background(Color.card, in: .rect(cornerRadius: 16))
+                        .panel(.card, radius: 16)
                         .focused($field, equals: 0)
                         .accessibilityIdentifier("trustedName")
-                    TextField("Phone number", text: $phone)
+                    TextField("Phone number", text: $phone, prompt: fieldPrompt("Phone number"))
                         .font(.title3)
                         .padding(16)
-                        .background(Color.card, in: .rect(cornerRadius: 16))
+                        .panel(.card, radius: 16)
                         .focused($field, equals: 1)
                         #if os(iOS)
                         .keyboardType(.phonePad)
@@ -629,7 +629,7 @@ struct RecoveryView: View {
                         .foregroundStyle(Color.ink)
                         .padding(16)
                         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-                        .background(m == .stillTalking ? Color.alertSoft : Color.card, in: .rect(cornerRadius: 18))
+                        .panel(m == .stillTalking ? .alertSoft : .card, radius: 18, edge: m == .stillTalking ? .alert : .line)
                         .contentShape(.rect(cornerRadius: 18))
                     }
                     .buttonStyle(.plain)
@@ -713,7 +713,7 @@ struct RecoveryStepsView: View {
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(isDone ? Color.accentSoft : Color.card, in: .rect(cornerRadius: 20))
+                .panel(isDone ? .accentSoft : .card, radius: 20, edge: isDone ? .aegis : .line, width: isDone ? 4 : 1.5)
             }
             if done.count == steps.count {
                 Card {

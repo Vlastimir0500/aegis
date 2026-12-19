@@ -193,6 +193,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				PRODUCT_BUNDLE_IDENTIFIER = org.aegis.rehearsal.uitests;
 				PRODUCT_NAME = AEGISUITests;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				TEST_TARGET_NAME = AEGIS;
 			};
 			name = Debug;
@@ -213,6 +214,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				PRODUCT_BUNDLE_IDENTIFIER = org.aegis.rehearsal.uitests;
 				PRODUCT_NAME = AEGISUITests;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				TEST_TARGET_NAME = AEGIS;
 			};
 			name = Release;

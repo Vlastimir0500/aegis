@@ -3,6 +3,7 @@ import Foundation
 @main
 enum GeometryRegression {
     static func main() {
+        pixelContrast()
         // 49537135926. The Mac application exposed no frame. Its window did.
         let mac = CGRect(x: 22, y: 31, width: 980, height: 674)
         let scroll = CGRect(x: 22, y: 83, width: 980, height: 622)
@@ -51,10 +52,10 @@ enum GeometryRegression {
         precondition(AuditGeometry.viewport(area: typed, window: phone, bar: nav, keyboard: keys,
                                             typingPosition: entry) == typed)
         let startX = AuditGeometry.dragX(in: typed, typingOnPhone: true, alternate: false)
-        let touch = CGPoint(x: startX, y: typed.minY + typed.height * 0.73)
+        let touch = CGPoint(x: startX, y: AuditGeometry.dragPath(in: typed).low)
         precondition(typed.contains(touch) && touch.x > editor.maxX && touch.y < keys.minY)
         precondition(!AuditGeometry.containsCenter(look, in: typed))
-        precondition(typed.contains(look.offsetBy(dx: 0, dy: -typed.height * 0.42)))
+        precondition(typed.contains(look.offsetBy(dx: 0, dy: -typed.height * 0.6)))
         precondition(AuditGeometry.dragX(in: typed, typingOnPhone: false, alternate: false) == 100.5)
         for id in ["", "aegisScroll:pending", "aegisScroll:1:-1", "aegisScroll:-8:9",
                    "aegisScroll:100:42", "aegisScroll:0:0:1", "aegisScroll:0:"] {
@@ -103,7 +104,7 @@ enum GeometryRegression {
         let service = "com.apple.xcode.xctest.accessibilityAudit"
         func repeatable(_ after: String, _ findings: Int, _ domain: String, _ code: Int) -> Bool {
             AuditAreas.sameContrastRequest(error: NSError(domain: domain, code: code),
-                                           findings: findings, before: frozen, after: after)
+                                           findings: findings, before: [frozen], after: [after])
         }
         precondition(repeatable(frozen, 0, service, -56))
         precondition(!repeatable(frozen, 1, service, -56))
@@ -111,45 +112,85 @@ enum GeometryRegression {
         precondition(!repeatable(frozen, 0, service, -55))
         precondition(!repeatable(frozen.replacingOccurrences(of: "192", with: "193"), 0, service, -56))
         precondition(!repeatable(frozen.replacingOccurrences(of: "result", with: "entry"), 0, service, -56))
-        // Observed 49739080711 glyph frame at offset 441 was y=55.5...104.5.
-        // At the top it is 410.5...459.5 in content coordinates, below a heading.
-        let passage = CGRect(x: 110, y: 366, width: 600, height: 109.5)
-        func resting(_ y: CGFloat, from old: CGFloat = 0, region: CGRect = passage) -> CGFloat {
-            MessageViewport.restingTop(proposed: y, original: old, passage: region,
-                                       height: 1074, contentHeight: 1933)
-        }
-        let settled = resting(441)
-        precondition(410.5 - 441 < 0 && 459.5 - 441 > 0)
-        precondition(settled == 366 && 410.5 - settled >= 0 && 459.5 - settled < 1074)
-        precondition(resting(410, from: settled) == passage.maxY)
-        precondition(resting(0) == 0 && resting(859) == 859 && resting(303) == 303)
-        precondition(resting(441, region: .null) == 441)
-        precondition(resting(441, region: CGRect(x: 0, y: 120, width: 500, height: 1100)) == 441)
-        // 49965567374 dark iPhone. At offset 616.67 the heading was entirely
-        // inside the toolbar. Preserve the next forward gesture and both ends.
-        let example = CGRect(x: 20, y: 396.5, width: 362, height: 134.5)
-        let heading = CGRect(x: 20, y: 551, width: 164.67, height: 26.33)
-        let instruction = CGRect(x: 20, y: 597.33, width: 320, height: 20.33)
-        func phoneStop(_ y: CGFloat, _ old: CGFloat, hint: CGRect = instruction) -> CGFloat {
-            MessageViewport.restingTop(proposed: y, original: old, passage: example,
-                                       height: 724, contentHeight: 1982, cueInstruction: hint, topInset: 116)
-        }
-        let first = phoneStop(308, 0)
-        let second = phoneStop(616.67, first)
-        let third = phoneStop(second + 308, second)
-        precondition(first == 308 && second == example.minY)
-        precondition(heading.maxY + 116 - 616.67 < 116)
-        precondition(heading.minY >= second && instruction.maxY < second + 724)
-        precondition(heading.maxY + 116 < third && third - second < 724 * 0.85)
-        precondition(phoneStop(0, first) == 0 && phoneStop(1258, third) == 1258)
-        precondition(phoneStop(617, first, hint: .null) == 617)
-        precondition(phoneStop(617, first, hint: instruction.offsetBy(dx: 0, dy: 350)) == 617)
-        precondition(phoneStop(617, first, hint: instruction.offsetBy(dx: 0, dy: -350)) == 617)
-        precondition(MessageViewport.restingTop(proposed: 608, original: 304, passage: example,
-                                                height: 716, contentHeight: 1982,
-                                                cueInstruction: instruction, topInset: 0) == example.minY)
+        let stalled = NSError(domain: service, code: -56)
+        precondition(!AuditAreas.sameContrastRequest(error: stalled, findings: 0, before: [], after: []))
+        precondition(!AuditAreas.sameContrastRequest(error: stalled, findings: 0, before: [frozen], after: [frozen, frozen]))
+        precondition(!AuditAreas.sameContrastRequest(error: stalled, findings: 0, before: ["aegisArea:home|aegisScroll:0:9"],
+                                                     after: ["aegisArea:home|aegisScroll:0:9"]))
+        edges()
         let short = AuditPosition("aegisScroll:0:0")!
         precondition(short.atTop && short.atBottom)
         print("Viewport and scroll progress regressions passed")
+    }
+
+    /// Recorded frames that were cut by the bar, and the landscape gap.
+    private static func edges() {
+        func clear(_ words: [(CGFloat, CGFloat)], top: CGFloat, back: CGFloat = 300, forward: CGFloat = 200) -> CGFloat? {
+            let frames = words.map { CGRect(x: 20, y: $0.0, width: 300, height: $0.1) }
+            guard let shift = AuditGeometry.clearTop(frames, top: top, back: back, forward: forward) else { return nil }
+            for frame in frames { precondition(!(frame.minY - shift < top - 1 && frame.maxY - shift > top + 1)) }
+            return shift
+        }
+        // 50339844948 iPhone guide text at 102...145, and iPad at 35...214.
+        precondition(clear([(69, 24), (102.3, 42.3), (170, 64)], top: 124) != nil)
+        precondition(clear([(35, 178.5), (230, 60)], top: 98) != nil)
+        // 49739080711 iPad message and 49965567374 iPhone heading.
+        precondition(clear([(55.5, 49), (140, 26)], top: 86) != nil)
+        precondition(clear([(50.3, 26.3), (96.7, 20.3)], top: 60) != nil)
+        // Nothing is cut, so nothing moves. Very tall text stays free to scroll.
+        precondition(clear([(60, 40), (130, 40)], top: 116) == nil)
+        precondition(clear([(-400, 1200)], top: 116) == nil)
+        // A move may not return to the previous stop or skip ahead.
+        precondition(clear([(16, 244)], top: 124, back: 20, forward: 30) == nil)
+        // 50339844948: 324 points moved through a 296 point landscape view.
+        for height in [CGFloat(296), 430, 708, 758, 1054, 1082] {
+            let view = CGRect(x: 0, y: 100, width: 402, height: height)
+            let path = AuditGeometry.dragPath(in: view)
+            precondition(view.contains(CGPoint(x: 9, y: path.low)) && view.contains(CGPoint(x: 9, y: path.high)))
+            let moved = Int(path.low - path.high)
+            let start = AuditPosition("aegisMobile:0:9000:\(Int(height)):0:0")!
+            let next = AuditPosition("aegisMobile:\(moved):9000:\(Int(height)):0:0")!
+            precondition(next.advances(from: start, visibleHeight: height))
+            precondition(CGFloat(moved) <= height * 0.65)
+        }
+        let gap = AuditPosition("aegisMobile:324:9000:296:0:0")!
+        precondition(!gap.advances(from: AuditPosition("aegisMobile:0:9000:296:0:0")!, visibleHeight: 296))
+        precondition(AuditGeometry.travel(for: 235) == 245 && AuditGeometry.travel(for: -80) == -90)
+    }
+
+    /// Draws lines of words as solid strokes and reads them back.
+    private static func pixelContrast() {
+        typealias Colour = (UInt8, UInt8, UInt8)
+        let paper: Colour = (0xF5, 0xF3, 0xEE), ink: Colour = (0x16, 0x20, 0x2A), tint: Colour = (0xE0, 0xEF, 0xEE)
+        func read(_ lines: [Colour], paper: Colour = (0xF5, 0xF3, 0xEE), cut: Int = 0,
+                  frame: CGRect? = nil) -> PixelContrast.Reading? {
+            let width = 120, height = 20 * lines.count + 10
+            var pixels = [UInt8]()
+            for y in 0..<height {
+                for x in 0..<width {
+                    let line = y / 20
+                    let drawn = line < lines.count && (6..<16).contains(y % 20) && x % 8 < 3 && y >= cut
+                    let c = drawn ? lines[line] : paper
+                    pixels += [c.0, c.1, c.2, 255]
+                }
+            }
+            return PixelContrast(pixels: pixels, width: width, height: height)!
+                .text(in: frame ?? CGRect(x: 0, y: 0, width: width / 2, height: height / 2), scale: 2)
+        }
+        let dark = read([ink, ink, ink])!
+        precondition(dark.lines == 3 && dark.weakest > 12)
+        // White words on the dark accent are judged the same way.
+        precondition(read([paper, paper], paper: (0x0B, 0x5D, 0x63))!.weakest > PixelContrast.required)
+        // One faint line must fail even between two strong lines.
+        let faint = read([ink, (0xA8, 0xA8, 0xA8), ink])!
+        precondition(faint.lines == 3 && faint.weakest < PixelContrast.required)
+        // Words that match the paper, a tint, or a blank frame are not evidence.
+        precondition(read([paper]) == nil && read([tint]) == nil)
+        // Covered words leave fewer lines. They never count as the full text.
+        precondition(read([ink, ink, ink], cut: 20)!.lines == 2)
+        // A frame that leaves the screen cannot be measured.
+        precondition(read([ink], frame: CGRect(x: 0, y: -10, width: 60, height: 15)) == nil)
+        precondition(read([ink], frame: CGRect(x: 0, y: 5, width: 60, height: 40)) == nil)
+        precondition(PixelContrast(pixels: [0, 0, 0], width: 1, height: 1) == nil)
     }
 }

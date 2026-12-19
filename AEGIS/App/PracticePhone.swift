@@ -120,7 +120,7 @@ struct PracticePhone: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-                    .background(Color.paper, in: .rect(cornerRadius: 16))
+                    .panel(.paper, radius: 16)
                 }
             }
         }
@@ -137,7 +137,7 @@ struct PracticePhone: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: max(height * 1.7, 110))
-            .background(Color.paper, in: .rect(cornerRadius: 18))
+            .panel(.paper, radius: 18)
         }
     }
 
@@ -153,12 +153,12 @@ struct PracticePhone: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-                            .background(Color.card, in: .rect(cornerRadius: 12))
+                            .panel(.card, radius: 12)
                     }
                 }
             }
             .padding(10)
-            .background(Color.paper, in: .rect(cornerRadius: 20))
+            .panel(.paper, radius: 20)
         }
     }
 
@@ -204,7 +204,7 @@ struct PracticePhone: View {
                 button(next.id) {
                     Text(next.label).font(.title3.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: height)
-                        .background(Color.paper, in: .rect(cornerRadius: 16))
+                        .panel(.paper, radius: 16)
                 }
             }
         }
@@ -218,7 +218,7 @@ struct PracticePhone: View {
         content
             .font(.title.weight(.medium))
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(Color.paper, in: .rect(cornerRadius: 14))
+            .panel(.paper, radius: 14)
     }
 
     /// Every control on the practice phone goes through here, so that help,
@@ -284,7 +284,7 @@ struct FactsTable: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(facts.enumerated()), id: \.offset) { i, fact in
-                if i > 0 { Divider().accessibilityHidden(true) }
+                if i > 0 { RowRule() }
                 let stacked = typeSize >= .xLarge
                 let layout = stacked
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
@@ -302,7 +302,7 @@ struct FactsTable: View {
             }
         }
         .padding(.horizontal, 16)
-        .background(Color.paper, in: .rect(cornerRadius: 16))
+        .panel(.paper, radius: 16)
     }
 }
 

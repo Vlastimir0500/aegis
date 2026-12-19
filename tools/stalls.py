@@ -33,7 +33,7 @@ def processes(listing):
     """Only processes of the simulator, the runner and the app. Never host daemons."""
     found = []
     for line in listing.splitlines():
-        match = re.match(r"\s*(\d+)\s+(.+?)\s*$", line)
+        match = re.match(r"\s*(\d+)\s+(?:[\d.]+\s+)?(/.+?)\s*$", line)
         if match and TARGETS.search(match[2]) and ("Simulator" in match[2] or "simruntime" in match[2]):
             found.append((int(match[1]), match[2].rsplit("/", 1)[-1]))
     return found
@@ -69,7 +69,9 @@ class StallSampler:
         with path.open("w", encoding="utf8") as report:
             print(f"AEGIS_STALL [{key}] device={self.device} waited={self.clock() - self.since:.1f}s", file=report, flush=True)
             try:
-                listing = self.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, timeout=10).stdout
+                # 50433152601: the process list itself took over 10 s on a starved host.
+                listing = self.run(["ps", "-Aro", "pid=,pcpu=,comm="], capture_output=True, text=True, timeout=30).stdout
+                print("Busiest processes\n" + "\n".join(listing.splitlines()[:12]), file=report, flush=True)
                 for pid, name in processes(listing):
                     print(f"\n===== {name} {pid}", file=report, flush=True)
                     self.run(["sudo", "-n", "sample", str(pid), "1", "-mayDie"], stdin=subprocess.DEVNULL,

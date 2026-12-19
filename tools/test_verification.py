@@ -18,7 +18,8 @@ class VerificationTests(unittest.TestCase):
                 stops.append("selected")
             for stop in stops:
                 key = f"{page} {stop}"
-                lines.extend([f"AEGIS_AUDIT_START [{key}]", f"AEGIS_CUE_HEADING [{key}]"])
+                lines.extend([f"AEGIS_AUDIT_START [{key}]", f"AEGIS_CUE_HEADING [{key}]",
+                              f"AEGIS_PIXELS [{key}] words=4 failures=0 weakest=8.30"])
                 for phase in ("contrast", "remaining", "dynamicType"):
                     lines.extend([f"AEGIS_AX_BEGIN [{key} {phase}]", f"AEGIS_AX_END [{key} {phase}] seconds=1"])
             lines.append(f"AUDITED [{page}] area 1: 2 positions")
@@ -29,7 +30,9 @@ class VerificationTests(unittest.TestCase):
         check_phone_results(log.replace(end, expired + end))
         for old, new in ((end, expired), (end, expired * 2 + end), (" remaining]", " contrast]"),
                          (" dynamicType]", "]"), ("AEGIS_CUE_HEADING", "missing"),
-                         ("0-1", "0-2"), ("2 positions", "3 positions")):
+                         ("0-1", "0-2"), ("2 positions", "3 positions"),
+                         ("failures=0", "failures=1"), ("weakest=8.30", "weakest=4.49"), ("words=4", "words=0"),
+                         ("weakest=8.30", "weakest=none"), ("AEGIS_PIXELS [no-cues 0-1] words=4 failures=0 weakest=8.30\n", "")):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 check_phone_results(log.replace(old, new, 1))
 
@@ -48,6 +51,7 @@ class VerificationTests(unittest.TestCase):
                 for stop in stops:
                     key = f"{page} {stop}"
                     lines.append(f"AEGIS_AUDIT_START [{key}]")
+                    lines.append(f"AEGIS_PIXELS [{key}] words=3 failures=0 weakest=8.30")
                     if device == "iphone":
                         lines.append(f"AEGIS_CUE_HEADING [{key}]")
                     for phase in ("contrast", "remaining", "dynamicType"):
@@ -60,6 +64,19 @@ class VerificationTests(unittest.TestCase):
                     lines.append(f"AUDITED [{page}] area 2: 2 positions")
             log = "\n".join(lines)
             check_mobile_batches(log, device)
+            def interrupted(*keys):
+                changed = log
+                for key in keys:
+                    end = f"AEGIS_AX_END [{key}]"
+                    changed = changed.replace(end, f"AEGIS_AX_TIMEOUT [{key}] code=-56\n" + end)
+                return changed
+            # 50339844948 was an iPad, so both families record the same recovery.
+            stalls = ["check-strong 0-1 contrast", "dark-protection 0-1 contrast", "home 0-1 contrast",
+                      "recovery 0-1 contrast"]
+            check_mobile_batches(interrupted(*stalls[:3]), device)
+            for bad in (interrupted(*stalls), interrupted("home 0-1 remaining"), interrupted("home 0-1 dynamicType")):
+                with self.subTest(device=device), self.assertRaises(ValueError):
+                    check_mobile_batches(bad, device)
             for marker in ("AEGIS_LAYOUT [protection reviewed]", "AEGIS_AX_BEGIN [largest-guide opened contrast]",
                            "AEGIS_AX_END [launcher 1-1 remaining]", "AEGIS_AX_END [check-strong selected dynamicType]",
                            "AEGIS_AUDIT_START [dark-protection selected]"):

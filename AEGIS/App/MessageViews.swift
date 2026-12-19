@@ -123,7 +123,7 @@ struct MessageCheckView: View {
                 .font(.title3)
                 .foregroundStyle(Color.quietInk)
             VStack(spacing: 12) {
-                TextField("Type or paste the message here", text: $text, axis: .vertical)
+                TextField("Type or paste the message here", text: $text, prompt: fieldPrompt("Type or paste the message here"), axis: .vertical)
                     .font(.title3)
                     .lineLimit(4...12)
                     .autocorrectionDisabled()
@@ -375,7 +375,7 @@ struct DrillView: View {
             .accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: 6) {
             Text(m.sender).font(.headline).foregroundStyle(Color.quietInk)
-            Text(m.text).font(.title2).padding(18).background(Color.card, in: .rect(cornerRadius: 20))
+            Text(m.text).font(.title2).padding(18).panel(.card, radius: 20)
         }
         .accessibilityElement(children: .combine)
         if let answer {

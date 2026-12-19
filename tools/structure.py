@@ -87,10 +87,19 @@ def sources():
             require("if MobileFamily.isPhone" in body and "iPhonePage(" in body and "iPadPage(" in body
                     and ".scrollEdgeEffectHidden(true, for: .all)" in body and ".scrollClipDisabled(false)" in body,
                     "Review mobile layout routing, clipping and scroll edges")
+            # 50433152601: the contrast audit failed wherever two pale surfaces
+            # met inside a text frame. The mobile app has one surface only.
+            require("static let card = paper, accentSoft = paper, cautionSoft = paper, alertSoft = paper" in body
+                    and "static let line = quietInk" in body and ".sharedBackgroundVisibility(.hidden)" in body,
+                    "Keep one opaque mobile surface and plain bar controls")
         if path.name in ("iPhonePage.swift", "iPadPage.swift"):
             require(body.startswith("#if os(iOS)") and "ScrollView(.vertical)" in body and
-                    ".scrollDismissesKeyboard(" in body and ".clipped()" in body and ".mobileScroll(area)" in body,
-                    f"Missing bounded mobile reading surface in {path.name}")
+                    ".scrollDismissesKeyboard(" in body and ".mobileScroll(area)" in body,
+                    f"Missing mobile reading surface in {path.name}")
+            # 50339844948: a clip above the window bottom cut words at an
+            # invisible line. Content must run to the edge and scroll freely.
+            require(not re.search(r"\.clipped\(|GeometryReader|ScrollTargetBehavior|LazyVStack", body),
+                    f"Review clipping, snapping or estimated heights in {path.name}")
         require(imports <= allowed, f"Review imported modules {imports - allowed} in {path.name}")
     require(not re.search(r"\b(?:URLSession|URLRequest|WKWebView|WebView|NSURLConnection|NWConnection|AsyncImage|openURL|CKContainer|NSUbiquitousKeyValueStore|UIPasteboard|NSPasteboard)\b|https?://", code),
             "Review network, clipboard or cloud usage")

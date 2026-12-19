@@ -1,5 +1,7 @@
 # Accessibility evidence and review plan
 
+The [root cause register](ROOT_CAUSES.md) holds the current findings, corrections and open questions. The sections below are the history of earlier runs.
+
 **The current candidate has no complete native accessibility pass.** The counts below describe the tests in source. A result applies only to the commit, device and settings in its evidence. The 59 captures from 4689ae8 include the first native scam-check and recovery screens. They predate the current fixes. Neither a static check nor a simulator audit establishes how well the app works with assistive technology on real hardware.
 
 ## Mobile reading surfaces after run 50042445967
@@ -60,7 +62,7 @@ The following ratios use the committed sRGB assets. The static gate checks norma
 
 Sampling the visible line in `audit-check-strong-0-1.jpg` gave about 17.42 to 1 against nearby white. The two selected regions of `40-marked-message.jpg` measured about 14.77 and 14.92 to 1. These are estimates from dark stroke pixels in resized, compressed screenshots. Neither dark nor increased-contrast rendering is demonstrated by these JPEGs. The soft alert fill against the card is only 1.19 in light and 1.02 in dark. The app also uses bold emphasis, underlining, an outlined selected cue with a changed icon, selected traits and an explicit spoken selection value.
 
-On iOS, [SwiftUI scroll targeting](https://developer.apple.com/documentation/swiftui/scrolltargetbehavior) adjusts a proposed resting point only if it cuts through a short passage. A subsequent gesture can move beyond it. Passages taller than a third of the viewport keep their natural scroll behavior. The automated drag and the original Apple audit are unchanged. Confirm that continuing past, reversing direction and scrolling at the largest text size all remain comfortable. Check the spoken result on actual VoiceOver hardware before any compliance claim.
+Scroll targeting was removed on 19 December 2026. It moved a person's own scrolling to suit the audit and did not prevent the findings. See the [root cause register](ROOT_CAUSES.md).
 
 ## Focused mobile regressions on d300648
 

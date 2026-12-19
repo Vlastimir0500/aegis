@@ -358,6 +358,118 @@ final class AEGISUITests: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    private func areaIdentifiers() throws -> [String] {
+        var found: [String] = []
+        var nodes = [try app.snapshot()]
+        while let node = nodes.popLast() {
+            if node.elementType == .scrollView { found.append(node.identifier) }
+            nodes.append(contentsOf: node.children)
+        }
+        return found.sorted()
+    }
+
+    /// The visible part of every scroll area and the words inside each one.
+    private func readingSurface() throws -> [(view: CGRect, role: String, words: [(frame: CGRect, label: String)])] {
+        var surfaces: [(view: CGRect, role: String, words: [(frame: CGRect, label: String)])] = []
+        let window = windowFrame
+        func words(in root: any XCUIElementSnapshot) -> [(frame: CGRect, label: String)] {
+            var found: [(frame: CGRect, label: String)] = []
+            var nodes = [root]
+            while let node = nodes.popLast() {
+                if node.elementType == .staticText, !node.label.isEmpty { found.append((node.frame, node.label)) }
+                nodes.append(contentsOf: node.children)
+            }
+            return found
+        }
+        var nodes: [any XCUIElementSnapshot] = [try app.snapshot()]
+        while let node = nodes.popLast() {
+            if node.elementType == .scrollView, let role = AuditAreas.parse(node.identifier)?.0 {
+                surfaces.append((node.frame.intersection(window), role, words(in: node)))
+            } else {
+                nodes.append(contentsOf: node.children)
+            }
+        }
+        return surfaces
+    }
+
+    /// Measure every fully visible piece of text from the screen itself. This
+    /// does not use Apple's contrast judgement, and it can only add failures.
+    private func verifyPixels(_ screen: String, location: String) throws -> Int {
+        let surfaces = try readingSurface()
+        let window = windowFrame
+        // Redraw upright. A landscape capture can carry its turn as metadata.
+        let capture = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = capture.scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let upright = UIGraphicsImageRenderer(size: capture.size, format: format).image { _ in capture.draw(at: .zero) }
+        guard let image = upright.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              (image.width > image.height) == (window.width > window.height) else {
+            print("AUDIT [\(screen) \(location)] capture \(capture.size) does not match \(window)")
+            XCTFail("The screen capture does not match the window")
+            return 1
+        }
+        var data = [UInt8](repeating: 255, count: image.width * image.height * 4)
+        let drawn = data.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height,
+                                          bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        guard drawn, let pixels = PixelContrast(pixels: data, width: image.width, height: image.height) else {
+            XCTFail("The screen capture could not be read")
+            return 1
+        }
+        let scale = CGFloat(image.width) / window.width
+        var measured = 0, failures = 0, weakest = Double.infinity
+        for surface in surfaces {
+            for word in surface.words where surface.view.insetBy(dx: -1, dy: 0).contains(word.frame) {
+                measured += 1
+                let reading = pixels.text(in: word.frame, scale: scale)
+                weakest = min(weakest, reading?.weakest ?? 0)
+                if let reading, reading.weakest >= PixelContrast.required { continue }
+                failures += 1
+                let value = reading.map { String(format: "%.2f", $0.weakest) } ?? "no words found"
+                print("AUDIT [\(screen) \(location)] pixel contrast \(value) | '\(word.label)' \(word.frame)")
+                XCTFail("Pixel contrast \(value) for \(word.label)")
+            }
+        }
+        if failures > 0 { photo("audit-pixels-\(screen)-\(location)") }
+        print("AEGIS_PIXELS [\(screen) \(location)] words=\(measured) failures=\(failures) weakest=\(measured == 0 ? "none" : String(format: "%.2f", weakest))")
+        return failures
+    }
+
+    /// Choose a stop where the top edge does not cut a line of words. Only the
+    /// position changes. Every request and every finding still counts.
+    private func settle(_ role: String, _ index: Int, after last: AuditPosition, height: CGFloat) throws {
+        for _ in 0..<3 {
+            let current = try position(role, index)
+            guard !current.atTop, !current.atBottom,
+                  let surface = try readingSurface().first(where: { $0.role == role }) else { return }
+            let forward = min(CGFloat(current.end - current.y), CGFloat(last.y) + height * 0.8 - CGFloat(current.y))
+            let back = CGFloat(current.y - last.y) - 40
+            guard let shift = AuditGeometry.clearTop(surface.words.map { $0.frame }, top: surface.view.minY,
+                                                     back: back, forward: forward) else { return }
+            nudge(try scrollArea(role), by: shift)
+        }
+    }
+
+    /// Short slow drags lose about ten points before the page starts to move.
+    private func nudge(_ area: XCUIElement, by shift: CGFloat) {
+        let frame = area.frame
+        let travel = AuditGeometry.travel(for: shift)
+        func point(_ offset: CGFloat) -> XCUICoordinate {
+            area.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5 + offset / frame.height))
+        }
+        point(travel / 2).press(forDuration: 0.05, thenDragTo: point(-travel / 2),
+                                withVelocity: .slow, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 0.25)
+    }
+    #endif
+
     private func auditPosition(_ screen: String, location: String) throws -> Bool {
         print("AEGIS_AUDIT_START [\(screen) \(location)]")
         var found = 0
@@ -398,6 +510,7 @@ final class AEGISUITests: XCTestCase {
         // XCTest can change the text size and move the ScrollView during a
         // combined request. Check the unchanged surface first on both families.
         let initial = try mobileLayout(screen)
+        found += try verifyPixels(screen, location: location)
         let resizing: XCUIAccessibilityAuditType = [.textClipped, .dynamicType]
         let batches: [(String, XCUIAccessibilityAuditType)] = [
             ("contrast", .contrast), ("remaining", .all.subtracting(resizing.union(.contrast))),
@@ -433,25 +546,26 @@ final class AEGISUITests: XCTestCase {
                     }
                     if name == "dynamicType" { print("AEGIS_LAYOUT [\(screen) \(location)]") }
                 }
-                let canRetry = name == "contrast" && UIDevice.current.userInterfaceIdiom == .phone &&
-                    AuditAreas.ready(["result"], for: screen)
-                let before = canRetry ? try scrollArea("result").identifier : nil
-                #else
-                let before: String? = nil
+                let before: [String] = try name == "contrast" ? areaIdentifiers() : []
+                let earlier = found
                 #endif
                 do {
                     try request()
                 } catch {
-                    // The AX service returned -56 in 15s despite a 65s XCTest
-                    // budget. Keep the interruption and permit one new request
-                    // only on the unchanged iPhone result, with no gestures.
-                    guard let before, app.state == .runningForeground,
-                          let after = try? scrollArea("result").identifier,
-                          AuditAreas.sameContrastRequest(error: error as NSError, findings: found,
+                    #if os(iOS)
+                    // The service returned -56 after 15s although the app had
+                    // answered and XCTest allows 65s. Record the interruption
+                    // and ask once more. The page must be exactly as it was,
+                    // and a request that reported anything is never repeated.
+                    guard app.state == .runningForeground, let after = try? areaIdentifiers(),
+                          AuditAreas.sameContrastRequest(error: error as NSError, findings: found - earlier,
                                                          before: before, after: after) else { throw error }
-                    print("AEGIS_AX_TIMEOUT [\(screen) \(location) \(name)] code=-56 \(before)")
+                    print("AEGIS_AX_TIMEOUT [\(screen) \(location) \(name)] code=-56 \(before.joined(separator: " "))")
                     photo("audit-timeout-\(screen)-\(location)")
                     try request()
+                    #else
+                    throw error
+                    #endif
                 }
             } catch {
                 print("AUDIT [\(screen) \(location)] audit interrupted during \(name): \(error)")
@@ -466,80 +580,6 @@ final class AEGISUITests: XCTestCase {
         if found > 0 { photo("audit-\(screen)-\(location)") }
         return found == 0
     }
-
-    #if os(iOS)
-    /// TEMPORARY DIAGNOSTIC. Findings are printed, never counted as evidence.
-    func testProbe() throws {
-        continueAfterFailure = true
-        func dump(_ key: String) {
-            guard let root = try? app.snapshot() else { print("PROBE_EL [\(key)] no snapshot"); return }
-            var nodes: [XCUIElementSnapshot] = [root]
-            while let node = nodes.popLast() {
-                if [.staticText, .button, .image, .navigationBar, .scrollView].contains(node.elementType),
-                   node.frame.maxY > -400, node.frame.minY < root.frame.maxY + 400 {
-                    let f = node.frame
-                    print("PROBE_EL [\(key)] \(node.elementType.rawValue) \(f.minX) \(f.minY) \(f.width) \(f.height) \(node.label.prefix(28))")
-                }
-                nodes.append(contentsOf: node.children)
-            }
-        }
-        func contrast(_ key: String) {
-            let began = ProcessInfo.processInfo.systemUptime
-            print("AEGIS_AX_BEGIN [\(key) contrast]")
-            do {
-                try app.performAccessibilityAudit(for: .contrast) { issue in
-                    let where_ = issue.element.map { "\($0.frame) \($0.label)" } ?? "-"
-                    print("PROBE_ISSUE [\(key)] \(issue.compactDescription) \(where_)")
-                    return true
-                }
-            } catch { print("PROBE_ERROR [\(key)] \((error as NSError).code)") }
-            print("AEGIS_AX_END [\(key) contrast] seconds=\(ProcessInfo.processInfo.systemUptime - began)")
-        }
-        func read() -> AuditPosition? { AuditAreas.parse(app.scrollViews.firstMatch.identifier)?.1 }
-        func pull(_ key: String, _ travel: CGFloat, _ speed: XCUIGestureVelocity, _ hold: TimeInterval) {
-            let area = app.scrollViews.firstMatch, f = area.frame
-            let before = read()
-            let half = abs(travel) / 2 / max(1, f.height), x: CGFloat = 0.5
-            let low = min(0.9, 0.5 + half), high = max(0.08, 0.5 - half)
-            let a = area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: travel > 0 ? low : high))
-            let b = area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: travel > 0 ? high : low))
-            a.press(forDuration: 0.05, thenDragTo: b, withVelocity: speed, thenHoldForDuration: hold)
-            let soon = read()
-            Thread.sleep(forTimeInterval: 0.6)
-            let later = read()
-            print("PROBE_PULL [\(key)] travel=\(travel) speed=\(speed.rawValue) hold=\(hold) before=\(before?.y ?? -1)/\(before?.end ?? -1) soon=\(soon?.y ?? -1) later=\(later?.y ?? -1)/\(later?.end ?? -1)")
-        }
-        func page(_ key: String, _ stops: Int) {
-            for i in 0..<stops {
-                dump("\(key)-\(i)"); contrast("\(key) \(i)"); photo("audit-probe-\(key)-\(i)")
-                pull("\(key)-\(i)", app.frame.height * 0.28, .slow, 0.4)
-            }
-        }
-        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        let modes: [(String, [String])] = [("lazy", []), ("eager", ["--probe-eager"]), ("large", large)]
-        let trials: [(CGFloat, XCUIGestureVelocity, TimeInterval)] = [
-            (-200, .default, 0.3), (200, .default, 0.3), (-40, .slow, 0.4), (40, .slow, 0.4), (-20, .slow, 0.4), (20, .slow, 0.4),
-            (-120, XCUIGestureVelocity(rawValue: 100), 0.5), (120, XCUIGestureVelocity(rawValue: 100), 0.5),
-            (60, XCUIGestureVelocity(rawValue: 60), 0.5), (-60, XCUIGestureVelocity(rawValue: 60), 0.5)]
-        for (name, arguments) in modes {
-            app.launchArguments = ["--ui-testing"] + arguments
-            app.launch()
-            _ = app.buttons["checkMessage"].waitForExistence(timeout: 15)
-            page("\(name)-home", name == "large" ? 7 : 4)
-            if name == "lazy" {
-                for (travel, speed, hold) in trials {
-                    pull("gesture", travel, speed, hold)
-                }
-            }
-            app.terminate(); app.launch()
-            tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
-            _ = app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 10)
-            page("\(name)-result", name == "large" ? 8 : 5)
-            if name != "large" { for i in 0..<14 { contrast("\(name)-repeat \(i)"); pull("\(name)-repeat", i % 2 == 0 ? -90 : 90, .slow, 0.3) } }
-            goBack()
-        }
-    }
-    #endif
 
     #if os(macOS)
     func testAuditMac() throws {
@@ -655,6 +695,10 @@ final class AEGISUITests: XCTestCase {
                     while current.y <= last.y + AuditPosition.tolerance, !current.atBottom {
                         try move(down: true)
                     }
+                    #if os(iOS)
+                    try settle(role, index, after: last, height: view.height)
+                    current = try position(role, index)
+                    #endif
                     guard abs(initialEnd - current.end) <= AuditPosition.tolerance,
                           current.advances(from: last, visibleHeight: view.height) else {
                         throw SweepError.missedInterval(screen, last.y, current.y)
@@ -685,15 +729,17 @@ final class AEGISUITests: XCTestCase {
         let frame = area.frame
         let typing = afterTyping && UIDevice.current.userInterfaceIdiom == .phone
         let startX = AuditGeometry.dragX(in: view, typingOnPhone: typing, alternate: alternate)
-        func point(_ fraction: CGFloat) -> XCUICoordinate {
+        func point(_ pageY: CGFloat) -> XCUICoordinate {
             let x = (startX - frame.minX) / frame.width
-            let y = (view.minY + view.height * fraction - frame.minY) / frame.height
-            return area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+            return area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (pageY - frame.minY) / frame.height))
         }
-        let low = point(0.73), high = point(0.31)
+        // The distance comes from the visible area, so landscape and split
+        // windows overlap like a portrait page. A slow drag adds no momentum.
+        let path = AuditGeometry.dragPath(in: view)
+        let low = point(path.low), high = point(path.high)
         if typing { print("AEGIS_TYPING_DRAG viewport=\(view) x=\(startX)") }
         (down ? low : high).press(forDuration: 0.05, thenDragTo: down ? high : low,
-                                  withVelocity: .default, thenHoldForDuration: 0.3)
+                                  withVelocity: .slow, thenHoldForDuration: 0.4)
         #endif
         Thread.sleep(forTimeInterval: 0.25)
     }
@@ -719,6 +765,28 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(leave.frame.midY, initial.midY, accuracy: 2, "Stop moved as help arrived")
         tap("leave")
         XCTAssertEqual(text("headline"), "Stopping is fine. It will be here when you want it.")
+    }
+
+    /// The plain Back button and the edge swipe must both return to Home.
+    func testBackButtonAndSwipe() {
+        launch()
+        tap("settings")
+        let back = app.navigationBars.buttons["back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertEqual(back.label, "Back")
+        XCTAssertGreaterThanOrEqual(back.frame.width, 43.5)
+        back.tap()
+        XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 10))
+        tap("progress")
+        XCTAssertTrue(app.buttons["explain"].waitForExistence(timeout: 10))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(app.buttons["checkMessage"].waitForExistence(timeout: 10), "The edge swipe did not go back")
+        XCTAssertTrue(app.buttons["explain"].waitForNonExistence(timeout: 10))
+        // A swipe on Home has nowhere to go and must not block the next page.
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        tap("settings")
+        XCTAssertTrue(app.buttons["Slower"].waitForExistence(timeout: 10))
     }
 
     func testAuditRehearsal() throws {

@@ -127,6 +127,10 @@ def check_phone_results(log):
     check_mobile_batches(log, "iphone", results_only=True)
 
 
+# 50339844948 lost two requests on one iPad. More than that is an unhealthy host.
+MAX_INTERRUPTIONS = 3
+
+
 def check_mobile_batches(log, device, *, results_only=False):
     results = {"check-strong", "dark-protection", "message-cues", "no-cues", "largest-protection"}
     pages = results if results_only else set(checkpoints(device))
@@ -156,6 +160,14 @@ def check_mobile_batches(log, device, *, results_only=False):
                     check(log.count(f"AEGIS_CUE_HEADING [{page} {stop}]") == 1,
                           f"Missing warning heading on {page} {stop}")
         check([s for p, s in starts if p == page] == stops, f"Missing {device} position on {page}")
+    # The screen itself must show readable words at every audited stop.
+    pixels = re.findall(r"^AEGIS_PIXELS \[([\w-]+) ([\w-]+)\] words=(\d+) failures=0 weakest=(none|[\d.]+)$", log, re.M)
+    check([(p, s) for p, s, _, _ in pixels] == starts and len(pixels) == log.count("AEGIS_PIXELS ["),
+          f"Missing or failed {device} pixel contrast")
+    for page, stop, words, weakest in pixels:
+        check((weakest == "none") if words == "0" else (weakest != "none" and float(weakest) >= 4.5),
+              f"Weak {device} pixel contrast on {page} {stop}")
+    check({p for p, _, words, _ in pixels if int(words)} == pages, f"A {device} page was never measured")
     for page, stop in starts:
         for phase in ("contrast", "remaining", "dynamicType"):
             key = f"{page} {stop} {phase}"
@@ -164,9 +176,11 @@ def check_mobile_batches(log, device, *, results_only=False):
     check(len(events) == log.count("AEGIS_AX_"), f"Malformed {device} AX evidence")
     for i, (event, key) in enumerate(events):
         if event == "TIMEOUT":
-            check(device == "iphone" and key.split(" ")[0] in results and
-                  key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
+            # One unchanged contrast request may follow a service interruption.
+            check(key.endswith(" contrast") and i > 0 and events[i-1] == ("BEGIN", key)
                   and events[i+1:i+2] == [("END", key)], f"Unresolved or repeated {device} AX timeout")
+    check(sum(event == "TIMEOUT" for event, _ in events) <= MAX_INTERRUPTIONS,
+          f"Too many {device} AX interruptions to rely on the service")
     check([item for item in events if item[0] != "TIMEOUT"] == expected, f"Incomplete {device} audit batches")
 
 

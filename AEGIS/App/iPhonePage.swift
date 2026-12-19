@@ -9,21 +9,16 @@ struct iPhonePage<Content: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            Group {
-                if ProcessInfo.processInfo.arguments.contains("--probe-eager") {
-                    VStack(alignment: .leading, spacing: spacing) { content }
-                } else {
-                    LazyVStack(alignment: .leading, spacing: spacing) { content }
-                }
-            }
-            .padding(.horizontal, typeSize.isAccessibilitySize ? 12 : 16)
-            .padding(.vertical, 16)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: spacing) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, typeSize.isAccessibilitySize ? 12 : 16)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
         .mobileScroll(area)
-        .padding(.top, 8)
+        .topRule()
         .background(Color.paper.ignoresSafeArea())
     }
 }

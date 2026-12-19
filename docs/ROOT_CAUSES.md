@@ -8,10 +8,10 @@ This register covers the six `dev` runs from 2026-12-15 to 2026-12-18 whose nati
 
 | ID | Kind | Mechanism | Confidence |
 | --- | --- | --- | --- |
-| M1 | App layout and audit interaction | The contrast audit judges text that is partly or wholly outside the visible scroll area. SwiftUI reports the full frame of such text, so the audit samples pixels that belong to the bar, to blank paper or to nothing. | Proven for the position. The exact sampling rule inside Apple's audit is not documented. |
+| M1 | App layout and audit interaction | Two pale surfaces meet inside the frame of a text, for example a white card and the paper beside it, or the soft halo of a glass bar button. This happens where text crosses the top edge or lies hidden behind the bar. The audit then reports low contrast although the ink is strong. | Strongly supported by 305 measured frames in run 50433152601. Apple does not document the audit's sampling rule. |
 | M2 | App layout | Commit 867d875 clipped the mobile page 42 points above the bottom of the iPhone screen. Text was cut at an invisible line with an empty band below it. | Proven. Screenshots show cropped words. No bottom-edge finding exists in any earlier run. |
 | M3 | Test | Contrast and Dynamic Type ran in one request. The Dynamic Type check rescaled the page while contrast was being judged, so fully visible dark text on white was reported. | Proven. Offsets moved during the request. Separate requests in 867d875 left no mid-screen finding. |
-| M4 | Service, possible app trigger | A contrast request returns error −56 after 15 seconds. The app answers within a second and the test service then stops making progress. | The sequence is proven. The reason is unknown. All five recorded stalls were on the message result page, so a trigger in that page is suspected. |
+| M4 | Service, possible app trigger | A contrast request returns error −56 after 15 seconds. The app answers within a second and the test service then stops making progress. | The sequence is proven. The reason is unknown. All five recorded stalls were among about 140 stops on the message result page, against none in about 390 stops elsewhere. |
 | M5 | Test | A fixed fraction of the viewport was used for every drag. In landscape the page moved 324 points through a 296 point viewport and skipped content. | Proven. |
 | M6 | Test | The scroll range subtracted the same inset twice, so a page that could scroll was read as a page with no range. | Proven, corrected in 4caa0a7. |
 | M7 | Test | Elements were looked up by index while a navigation push was replacing the page. | Proven, corrected in 4becfbc. |
@@ -54,14 +54,40 @@ This register covers the six `dev` runs from 2026-12-15 to 2026-12-18 whose nati
 
 ## Is any colour wrong?
 
-No evidence of a wrong colour was found. The ink and paper pairs measure above 12:1 in the asset catalogue, and every finding left after M3 is on text cut by an edge. That is not a reason to ignore the findings. Cut text is a real defect in M2, and the audit must pass without filtering. An independent check of the captured pixels will test the colours without relying on the native audit.
+The ink is not. `PixelContrast.swift` read the original captures of runs 50042445967 and 50339844948. Every flagged text that was fully visible measured between 8.2 and 19.4 to 1, and 4.5 is required. The combination of surfaces was wrong. White cards on off-white paper differ by about 1.1 to 1, so the edges of the cards were hard to see in any case.
 
-## Questions still open before the redesign is final
+## What run 50433152601 measured
 
-A temporary diagnostic test answers these on real simulators. Its output is never release evidence.
+A temporary test visited 33 scroll positions on an iPhone 17 simulator with iOS 27.2 and printed every text frame and finding. It was not release evidence and has been removed.
 
-1. Does a lazy page remove rows that have left the screen from the accessibility tree, and does that end findings above the bar?
-2. Which edge positions does the contrast audit report, and which does it accept?
-3. How far does a slow drag move the page, and does the page stay where it stops?
-4. What are the app and the test service doing during error −56? `tools/stalls.py` samples both processes while a request is stalled.
-5. Is the stall specific to the result page?
+| Text position | Frames | Reported |
+| --- | --- | --- |
+| Fully visible | 202 | 0 |
+| In the navigation bar | 33 | 0 |
+| Crossing the bottom edge | 21 | 0 |
+| Crossing the top edge | 22 | 9 |
+| Hidden above the top edge | 27 | 6 |
+
+1. **Lazy pages did not help.** Rows that had left the screen kept their frames, the same texts were reported, and the page length changed while scrolling. The idea was dropped.
+2. **The pale area decides.** Reported frames held at least 3.8 times more pale surface than ink, with three exceptions in 49 frames. One unreported frame measured 4.6. The row "Let your iPhone help too" was reported twice at 1.3 while it lay behind the glass Settings button.
+3. **Drags are exact when slow.** At 250 points per second the page moved 10 points less than the finger and stayed there. The earlier drags at 500 points per second added momentum.
+4. **No −56 occurred** in 61 iPhone requests. One request took 14.6 seconds. At that moment the host needed more than 10 seconds to list its processes, so that delay came from the host. The iPad job ended when the simulator could not terminate the app on a similarly slow host. Its remaining pages were not measured.
+
+## Corrections now in the source
+
+| Mechanism | Correction | Regression |
+| --- | --- | --- |
+| M1 | iPhone and iPad use one opaque surface with outlines of at least 4.5 to 1. Bar buttons have no halo. The Mac is unchanged. | Contract in `structure.py`, all native audits |
+| M1 | The sweep prefers a stop where the top edge cuts no line of words. Every finding still fails. | `edges()` in `GeometryRegression.swift` |
+| M2 | Content runs to the bottom of the window. Clipping and scroll snapping were removed. | Contract in `structure.py` |
+| M4 | One repeated contrast request on an unchanged page, on either device family, recorded with a receipt. More than three in a device run fail. `stalls.py` samples the processes. | `test_verification.py`, `test_stalls.py`, `GeometryRegression.swift` |
+| M5 | Drag length comes from the visible area, with no momentum. | Landscape heights in `edges()` |
+| All | The test reads the captured pixels at every stop and fails below 4.5 to 1. The release gate requires this receipt for every stop. | `pixelContrast()` in `GeometryRegression.swift`, `test_verification.py` |
+
+None of these is closed until the native suites pass on one commit.
+
+## Limits
+
+- The pixel check measures fully visible text in scroll areas. Inside a bordered button it reads the strongest mark in each row, which can be the symbol or border.
+- The trigger for error −56 on the result page is still unknown. A recovered request is complete evidence for that stop, but not an explanation.
+- The simulator cannot replace a review with VoiceOver on a real device.

@@ -61,7 +61,7 @@ struct StoryView: View {
                 Text(Story.message.text)
                     .font(.title3)
                     .padding(16)
-                    .background(Color.card, in: .rect(cornerRadius: 20))
+                    .panel(.card, radius: 20)
             }
             .accessibilityElement(children: .combine)
             Button("Look at it together") { phase = .cues }
