@@ -33,6 +33,7 @@ struct HomeView: View {
                     Text("Check a message, find recovery steps or practice at your own pace.")
                         .fixedSize(horizontal: false, vertical: true)
                         .font(.title3)
+                        .macReadingWeight()
                         .foregroundStyle(Color.ink)
                 }
                 if let warning = app.storageWarning {
@@ -102,6 +103,7 @@ struct HomeView: View {
                     Text("No money moves and no messages are sent during practice.")
                         .fixedSize(horizontal: false, vertical: true)
                         .font(.body)
+                        .macReadingWeight()
                         .foregroundStyle(Color.ink)
                 }
                 #if os(iOS)
@@ -178,9 +180,7 @@ struct HomeView: View {
             }
         }
         #if os(macOS)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("AEGIS navigation")
-        .accessibilityIdentifier("aegisNavigation")
+        .background { WindowName(name: "AEGIS").accessibilityHidden(true) }
         #endif
         .tint(.aegis)
         .environment(\.targetHeight, app.preferences.targetSize.rawValue)

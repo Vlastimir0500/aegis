@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 #if os(iOS)
 import UIKit
 
@@ -194,8 +197,9 @@ private struct ScrollDiagnostics: ViewModifier {
                     return "aegisMobile:" + fields.map { String(Int($0.rounded())) }.joined(separator: ":")
                     #else
                     let offset = g.contentOffset.y + g.contentInsets.top
-                    let extent = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom
-                    let end = max(0, extent - g.containerSize.height)
+                    // The container already excludes the toolbar. Adding the inset
+                    // again reported 607 for a page that really ends at 555.
+                    let end = max(0, g.contentSize.height - g.containerSize.height)
                     guard offset.isFinite, end.isFinite, g.containerSize.height > 0 else {
                         return "aegisScroll:pending"
                     }
@@ -252,6 +256,45 @@ extension View {
     }
     #endif
 }
+
+extension View {
+    /// Small regular text is thin on a Mac display without Retina resolution.
+    @ViewBuilder func macReadingWeight() -> some View {
+        #if os(macOS)
+        fontWeight(.medium)
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+/// SwiftUI puts a page inside the window's content view, which VoiceOver
+/// presents as a group without a name. Labels on SwiftUI views do not reach it.
+struct WindowName: NSViewRepresentable {
+    let name: String
+
+    func makeNSView(context: Context) -> Marker { Marker(name: name) }
+    func updateNSView(_ view: Marker, context: Context) {}
+
+    final class Marker: NSView {
+        private let name: String
+
+        init(name: String) {
+            self.name = name
+            super.init(frame: .zero)
+            setAccessibilityElement(false)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("Not used") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.contentView?.setAccessibilityLabel(name)
+        }
+    }
+}
+#endif
 
 #if os(iOS)
 /// Bar controls are plain symbols on paper, without a translucent halo.
