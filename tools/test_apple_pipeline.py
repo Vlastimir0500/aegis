@@ -175,8 +175,8 @@ class PipelineTests(unittest.TestCase):
 
     def test_simulator_must_launch_the_app_promptly_before_xctest(self):
         """50452885108: the first launch timed out on both devices after a complete boot."""
-        def run(launches, limit=600):
-            now, commands = [0.0], []
+        def run(launches, limit=600, loads=(2.0,)):
+            now, commands, busy = [0.0], [], iter(loads)
             times = iter(launches)
             def call(command, **options):
                 commands.append(command[2])
@@ -189,7 +189,8 @@ class PipelineTests(unittest.TestCase):
                 log = Path(tmp) / "boot.log"
                 try:
                     native.settle("TEST", log, Path("AEGIS.app"), limit=limit, clock=lambda: now[0],
-                                  sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+                                  sleep=lambda seconds: now.__setitem__(0, now[0] + seconds),
+                                  load=lambda: (next(busy, loads[-1]), 0, 0))
                 finally:
                     text = log.read_text(encoding="utf8")
             return commands, text
@@ -199,6 +200,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("AEGIS_SIMULATOR_SETTLED", text)
         with self.assertRaisesRegex(ValueError, "did not settle"):
             run([60])
+        self.assertRegex(run([1], loads=(900.0, 700.0, 0.5))[1], r"AEGIS_HOST quiet load=0\.5 .*waited=20s")
+        # A busy host is recorded and bounded. It is neither a pass nor a failure.
+        self.assertRegex(run([1], loads=(900.0,))[1], r"AEGIS_HOST still busy .*waited=480s")
 
     def test_parallel_job_failure_is_not_an_allocation_retry(self):
         failed = dict(id=4, conclusion="failure", steps=[], runner_name="")

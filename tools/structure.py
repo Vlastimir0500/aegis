@@ -140,6 +140,10 @@ def sources():
                 r"ledger\.postpone\(text, stop: location\) \{\s*self\.receipt\([^\n]+\)\s*return true", ui),
             # The other one reports that a screen capture was drawn.
             "Only a recorded debt for hidden text may defer an audit finding")
+    # 50473129879: a launch on a busy host started the app, but XCTest gave up.
+    require(re.search(r"func launch\([^\n]+\{\s*#if os\(iOS\)\s*waitForQuietHost\(", ui) and ui.count("app.launch()") == 1
+            and ui.count("waitForQuietHost(") == 3,
+            "Every mobile launch must wait for a quiet host")
     for token in ("performAccessibilityAudit", "showHidden(screen)", "AccessibilityXXXL", ".landscapeLeft", ".dark",
                   "sameMobileStop", "AuditGeometry.bounded", ".textClipped", ".dynamicType", "largest-guide",
                   "sendMoney", "deliveryMessage", "videoCall", "payBill", "unfamiliarScreen"):

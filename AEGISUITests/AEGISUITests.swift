@@ -14,12 +14,64 @@ final class AEGISUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
+        // XCTest traces every accessibility query into the app's log. That was
+        // 81 MB in run 50473129879 and took CPU time from a starved host.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
     }
 
+    #if os(iOS)
+    /// Close the app here, so that the work it causes on the Home Screen falls
+    /// between two tests and not into the next launch.
+    override func tearDown() async throws {
+        if app.state != .notRunning { app.terminate() }
+    }
+    #endif
+
     private func launch(_ extra: [String] = []) {
+        #if os(iOS)
+        waitForQuietHost("launch", samples: 3, every: 1)
+        #endif
         app.launchArguments += extra
         app.launch()
     }
+
+    #if os(iOS)
+    /// Run 50473129879: after a rotation the simulator redrew its wallpapers
+    /// for minutes. The next app was running, but XCTest heard of it two minutes
+    /// late and gave up. One audit request on iPhone expired while the host
+    /// needed over 30 seconds to list its processes. The other 289 took less
+    /// than four. Wait for free CPU time before a launch and before each audited
+    /// stop. This repeats nothing, and after the limit the test decides.
+    private func waitForQuietHost(_ purpose: String, samples: Int, every interval: Double) {
+        let start = ProcessInfo.processInfo.systemUptime
+        var calm = 0, idle = 0.0, before = Self.hostTicks()
+        while calm < samples, ProcessInfo.processInfo.systemUptime - start < 180 {
+            Thread.sleep(forTimeInterval: interval)
+            let now = Self.hostTicks()
+            guard let a = before, let b = now, b.total > a.total else { break }
+            idle = Double(b.idle - a.idle) / Double(b.total - a.total)
+            calm = idle >= 0.3 ? calm + 1 : 0
+            before = now
+        }
+        let waited = ProcessInfo.processInfo.systemUptime - start
+        if waited > 2 || calm < samples {
+            print("AEGIS_HOST [\(purpose)] waited=\(Int(waited)) idle=\(Int(idle * 100)) calm=\(calm == samples)")
+        }
+    }
+
+    private static func hostTicks() -> (idle: UInt64, total: UInt64)? {
+        var info = host_cpu_load_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return nil }
+        let t = info.cpu_ticks
+        return (UInt64(t.2), UInt64(t.0) + UInt64(t.1) + UInt64(t.2) + UInt64(t.3))
+    }
+    #endif
 
     private func tap(_ id: String, afterTyping: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.descendants(matching: .any)[id].firstMatch
@@ -563,6 +615,9 @@ final class AEGISUITests: XCTestCase {
     #endif
 
     private func auditPosition(_ screen: String, location: String) throws -> Bool {
+        #if os(iOS)
+        waitForQuietHost("\(screen) \(location)", samples: 1, every: 0.4)
+        #endif
         print("AEGIS_AUDIT_START [\(screen) \(location)]")
         var found = 0
         #if os(iOS)

@@ -60,7 +60,21 @@ def boot(udid, log):
 BUNDLE = "org.aegis.rehearsal"
 
 
-def settle(udid, log, app, *, limit=600, quick=10.0, clock=time.monotonic, sleep=time.sleep):
+def calm(trace, *, limit=480, clock=time.monotonic, sleep=time.sleep, load=os.getloadavg if hasattr(os, "getloadavg") else None):
+    """Let the work that follows a first boot finish. This only waits and records."""
+    start, most = clock(), 1.5 * (os.cpu_count() or 3)
+    while True:
+        busy, waited = load()[0], clock() - start
+        if busy <= most or waited >= limit:
+            state = "quiet" if busy <= most else "still busy"
+            message = f"AEGIS_HOST {state} load={busy:.1f} limit={most:.1f} waited={waited:.0f}s"
+            print(message, file=trace, flush=True)
+            print(message, flush=True)
+            return busy <= most
+        sleep(10)
+
+
+def settle(udid, log, app, *, limit=600, quick=10.0, clock=time.monotonic, sleep=time.sleep, load=None):
     """Wait until the simulator launches the app promptly, before any test starts.
 
     In 50452885108 bootstatus finished, but migration and indexing still kept the
@@ -92,6 +106,7 @@ def settle(udid, log, app, *, limit=600, quick=10.0, clock=time.monotonic, sleep
                     removed, _ = simctl("uninstall", udid, BUNDLE, timeout=60)
                     check(removed, f"Could not remove the readiness copy. See {log.name}")
                     print("AEGIS_SIMULATOR_SETTLED", file=trace, flush=True)
+                    calm(trace, clock=clock, sleep=sleep, load=load or os.getloadavg)
                     return
             sleep(5)
         print("AEGIS_SIMULATOR_ERROR did not settle", file=trace)
@@ -285,6 +300,15 @@ def run(platforms, tests, *, segment=None):
             check(version.startswith("Xcode 27"), "Unexpected Apple toolchain")
         if segment and os.environ["RUNNER_LABEL"] == "xcode-27":
             check(version.splitlines()[0] == "Xcode 27.2", "Unexpected Apple toolchain, expected Xcode 27.2")
+        if set(selected) & {"iphone", "ipad"} and os.getenv("GITHUB_ACTIONS") == "true":
+            # Spotlight indexes the fresh build folder during the tests. A hosted
+            # machine is discarded afterwards. Never change a person's own Mac.
+            try:
+                code = subprocess.call(["sudo", "-n", "mdutil", "-a", "-i", "off"], stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                code = exc
+            print("Spotlight indexing off, exit", code, flush=True)
         if "engine" in platforms:
             gate("engine", ["swift", "test", "-Xswiftc", "-strict-concurrency=complete", "-Xswiftc", "-warnings-as-errors"], swift_count)
         ios = [d for d in selected if d != "mac"]

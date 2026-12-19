@@ -21,6 +21,7 @@ This register covers the six `dev` runs from 2026-12-15 to 2026-12-18 whose nati
 | M11 | Hosted runner | GitHub did not allocate a macOS runner. | Proven by GitHub's own annotation. |
 | M12 | Test | A short slow drag can gain momentum on a busy host. The sweep accepted the new position or failed. It did not correct it. | Proven by the offsets recorded in run 50452885108. |
 | M13 | Test setup | The first app launch on a fresh simulator took over three minutes. The scheme attached the LLDB debugger to each launch while the simulator was still migrating and indexing. | The timeout is proven. The share of each cause is suspected. |
+| M15 | Hosted runner, partly test setup | The host runs out of CPU time for up to minutes. Launches and audit requests then exceed fixed limits inside XCTest. | Proven for run 50473129879 by a system sample and by the sampler's own timeout. |
 | M14 | App layout | On iPad the review of a trusted contact was a floating card. It cut through the words behind it, and Apple's text detection found pieces with no accessible text. | Suspected. The capture shows the pieces, but the finding names no element, and runs 49965567374 and 50042445967 passed. |
 
 ## Register
@@ -120,6 +121,26 @@ The text was behind the opaque bar each time. A flat rectangle contains no contr
 **This changes a rule.** Until this run the handler returned `false` for every issue. It now returns `true` in one case: the issue is a contrast finding, it matches an element in the snapshot taken before the request, more than one point of that element is outside the visible part of its page, and the element is small enough to be shown in full. The finding is printed as `AEGIS_HIDDEN` and the test owes a proof. The proof is a completed contrast request during which the same text, at the same place on the page, is shown in full and is not reported. If no stop of the sweep gives it, the test scrolls to the text and runs all audit groups there. Without a proof the test fails. The release gate repeats the comparison from the printed coordinates and rejects a missing, partial or mismatched proof. The independent pixel check also measures the text where it is fully shown.
 
 A text with poor contrast therefore still fails, because it is judged where a person can read it. A text taller than the screen can never be postponed.
+
+## What run 50473129879 showed
+
+Run 50473129879 at `24a8a61` confirmed the ledger. On iPad every test passed except one launch. On iPhone the largest text, landscape, dark and protection tests passed. Each of the five findings on hidden text was followed by a clean request with the same text fully shown.
+
+Two failures remained, and both were the host.
+
+1. **iPad, largest text.** The app was requested at 10:07:18, started at 10:08:05 and kept running. XCTest received that state only at 10:10:28, after its own limit. The system sample that XCTest took meanwhile shows 932 processes on three processors with 7 GB of memory. After the landscape test the simulator was redrawing animated wallpapers, with 19 shader compilers running.
+2. **iPhone, `no-cues opened`, −56.** A Dynamic Type request expired, not a contrast request. Listing the processes took over 30 seconds at that moment. The other 289 requests took 3.4 seconds or less.
+
+The tests also caused load. XCTest traced every accessibility query into the app's log, 81 MB on iPad, and Spotlight indexed the build folder. This is mechanism M15.
+
+| Correction | Effect |
+| --- | --- |
+| The app closes at the end of each test | Work on the Home Screen falls between two tests |
+| A launch waits for three seconds with at least 30% free CPU time, an audited stop for 0.4 seconds | Recorded as `AEGIS_HOST` when it takes longer than two seconds. The limit is 180 seconds. |
+| After the first boot, the load average must fall to 1.5 per processor, for at most eight minutes | Recorded in the boot log |
+| Query tracing in the app and Spotlight on the hosted machine are off | Less load |
+
+Waiting repeats no test and hides no result. If the limit is reached, the test runs and decides.
 
 ## Mistakes made during this work
 
