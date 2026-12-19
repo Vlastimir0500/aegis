@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from evidence import ROOT, DEVICES, NATIVE, check, names, git, save, swift_count, ui_passed, audit_passed, validate
+from stalls import StallSampler
 
 
 def devices(payload, sdk, requested):
@@ -214,7 +215,8 @@ def run(platforms, tests, *, segment=None):
                 only = ["-only-testing:AEGISUITests/AEGISUITests/" + test for test in methods]
                 command = project + ["-destination", destination, "-parallel-testing-enabled", "NO",
                                      "-resultBundlePath", bundle, signing, *only, action]
-                code = subprocess.call(command, stdout=stream, stderr=subprocess.STDOUT)
+                with StallSampler(out / (device + ".log"), out, device):
+                    code = subprocess.call(command, stdout=stream, stderr=subprocess.STDOUT)
                 if bundle.exists():
                     exported = subprocess.call([sys.executable, "tools/export_photos.py", device, str(folder)])
                     return code or exported

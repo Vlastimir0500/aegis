@@ -467,6 +467,80 @@ final class AEGISUITests: XCTestCase {
         return found == 0
     }
 
+    #if os(iOS)
+    /// TEMPORARY DIAGNOSTIC. Findings are printed, never counted as evidence.
+    func testProbe() throws {
+        continueAfterFailure = true
+        func dump(_ key: String) {
+            guard let root = try? app.snapshot() else { print("PROBE_EL [\(key)] no snapshot"); return }
+            var nodes: [XCUIElementSnapshot] = [root]
+            while let node = nodes.popLast() {
+                if [.staticText, .button, .image, .navigationBar, .scrollView].contains(node.elementType),
+                   node.frame.maxY > -400, node.frame.minY < root.frame.maxY + 400 {
+                    let f = node.frame
+                    print("PROBE_EL [\(key)] \(node.elementType.rawValue) \(f.minX) \(f.minY) \(f.width) \(f.height) \(node.label.prefix(28))")
+                }
+                nodes.append(contentsOf: node.children)
+            }
+        }
+        func contrast(_ key: String) {
+            let began = ProcessInfo.processInfo.systemUptime
+            print("AEGIS_AX_BEGIN [\(key) contrast]")
+            do {
+                try app.performAccessibilityAudit(for: .contrast) { issue in
+                    let where_ = issue.element.map { "\($0.frame) \($0.label)" } ?? "-"
+                    print("PROBE_ISSUE [\(key)] \(issue.compactDescription) \(where_)")
+                    return true
+                }
+            } catch { print("PROBE_ERROR [\(key)] \((error as NSError).code)") }
+            print("AEGIS_AX_END [\(key) contrast] seconds=\(ProcessInfo.processInfo.systemUptime - began)")
+        }
+        func read() -> AuditPosition? { AuditAreas.parse(app.scrollViews.firstMatch.identifier)?.1 }
+        func pull(_ key: String, _ travel: CGFloat, _ speed: XCUIGestureVelocity, _ hold: TimeInterval) {
+            let area = app.scrollViews.firstMatch, f = area.frame
+            let before = read()
+            let half = abs(travel) / 2 / max(1, f.height), x: CGFloat = 0.5
+            let low = min(0.9, 0.5 + half), high = max(0.08, 0.5 - half)
+            let a = area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: travel > 0 ? low : high))
+            let b = area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: travel > 0 ? high : low))
+            a.press(forDuration: 0.05, thenDragTo: b, withVelocity: speed, thenHoldForDuration: hold)
+            let soon = read()
+            Thread.sleep(forTimeInterval: 0.6)
+            let later = read()
+            print("PROBE_PULL [\(key)] travel=\(travel) speed=\(speed.rawValue) hold=\(hold) before=\(before?.y ?? -1)/\(before?.end ?? -1) soon=\(soon?.y ?? -1) later=\(later?.y ?? -1)/\(later?.end ?? -1)")
+        }
+        func page(_ key: String, _ stops: Int) {
+            for i in 0..<stops {
+                dump("\(key)-\(i)"); contrast("\(key) \(i)"); photo("audit-probe-\(key)-\(i)")
+                pull("\(key)-\(i)", app.frame.height * 0.28, .slow, 0.4)
+            }
+        }
+        let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        let modes: [(String, [String])] = [("lazy", []), ("eager", ["--probe-eager"]), ("large", large)]
+        let trials: [(CGFloat, XCUIGestureVelocity, TimeInterval)] = [
+            (-200, .default, 0.3), (200, .default, 0.3), (-40, .slow, 0.4), (40, .slow, 0.4), (-20, .slow, 0.4), (20, .slow, 0.4),
+            (-120, XCUIGestureVelocity(rawValue: 100), 0.5), (120, XCUIGestureVelocity(rawValue: 100), 0.5),
+            (60, XCUIGestureVelocity(rawValue: 60), 0.5), (-60, XCUIGestureVelocity(rawValue: 60), 0.5)]
+        for (name, arguments) in modes {
+            app.launchArguments = ["--ui-testing"] + arguments
+            app.launch()
+            _ = app.buttons["checkMessage"].waitForExistence(timeout: 15)
+            page("\(name)-home", name == "large" ? 7 : 4)
+            if name == "lazy" {
+                for (travel, speed, hold) in trials {
+                    pull("gesture", travel, speed, hold)
+                }
+            }
+            app.terminate(); app.launch()
+            tap("checkMessage"); tap("showExamples"); tap("example-m05"); tap("look")
+            _ = app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 10)
+            page("\(name)-result", name == "large" ? 8 : 5)
+            if name != "large" { for i in 0..<14 { contrast("\(name)-repeat \(i)"); pull("\(name)-repeat", i % 2 == 0 ? -90 : 90, .slow, 0.3) } }
+            goBack()
+        }
+    }
+    #endif
+
     #if os(macOS)
     func testAuditMac() throws {
         continueAfterFailure = true

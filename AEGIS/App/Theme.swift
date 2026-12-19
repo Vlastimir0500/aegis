@@ -105,18 +105,14 @@ struct Card<Content: View>: View {
 struct Page<Content: View>: View {
     var area: String
     var spacing: CGFloat = 20
-    #if os(iOS)
-    var passage: CGRect = .null
-    var cueInstruction: CGRect = .null
-    #endif
     @ViewBuilder var content: Content
 
     var body: some View {
         #if os(iOS)
         if MobileFamily.isPhone {
-            iPhonePage(area: area, spacing: spacing, passage: passage, cueInstruction: cueInstruction) { content }
+            iPhonePage(area: area, spacing: spacing) { content }
         } else {
-            iPadPage(area: area, spacing: spacing, passage: passage) { content }
+            iPadPage(area: area, spacing: spacing) { content }
         }
         #else
         ScrollView {
@@ -174,11 +170,7 @@ extension View {
     /// Rehearsal panes use the same bounded surfaces as their device's pages.
     @MainActor @ViewBuilder func solidEdges(_ area: String) -> some View {
         #if os(iOS)
-        if MobileFamily.isPhone {
-            mobileScroll(area).modifier(iPhoneReadingBounds())
-        } else {
-            mobileScroll(area).modifier(iPadReadingBounds())
-        }
+        mobileScroll(area).background(Color.paper.ignoresSafeArea())
         #else
         if #available(macOS 26, *) {
             scrollEdgeEffectStyle(.hard, for: .all).modifier(ScrollDiagnostics(area: area))

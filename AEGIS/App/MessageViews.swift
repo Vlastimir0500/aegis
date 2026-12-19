@@ -29,8 +29,6 @@ struct MessageCheckView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     #if os(iOS)
-    @State private var passage = CGRect.null
-    @State private var cueInstruction = CGRect.null
     @Environment(\.horizontalSizeClass) private var horizontalClass
     private var stackSources: Bool { MobileFamily.isPhone || horizontalClass == .compact || typeSize >= .xLarge }
     #else
@@ -91,29 +89,20 @@ struct MessageCheckView: View {
     }
 
     private var page: some View {
-        #if os(iOS)
-        Page(area: assessment == nil ? "entry" : "result",
-             passage: assessment == nil ? .null : passage,
-             cueInstruction: assessment == nil ? .null : cueInstruction) { pageContents }
-        #else
         Page(area: assessment == nil ? "entry" : "result") { pageContents }
-        #endif
     }
 
     @ViewBuilder private var pageContents: some View {
         if let assessment {
-            VStack(alignment: .leading, spacing: 20) {
-                result(assessment)
-                Button("Edit this message") {
-                    voice.stop()
-                    selected = nil
-                    self.assessment = nil
-                }
-                .buttonStyle(QuietButtonStyle())
-                .accessibilityIdentifier("editMessage")
-                clearButton
+            result(assessment)
+            Button("Edit this message") {
+                voice.stop()
+                selected = nil
+                self.assessment = nil
             }
-            .id("messageResult")
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityIdentifier("editMessage")
+            clearButton
         } else {
             editor.id("messageEntry")
         }
@@ -207,7 +196,7 @@ struct MessageCheckView: View {
     }
 
     @ViewBuilder private func result(_ a: MessageAssessment) -> some View {
-        ConcernHeader(concern: a.concern)
+        ConcernHeader(concern: a.concern).id("messageResult")
         if let note = a.coverageNote {
             Text(note).font(.body).accessibilityIdentifier("partialMessage")
         }
@@ -234,14 +223,6 @@ struct MessageCheckView: View {
             .accessibilityIdentifier("readResult")
         if !a.cues.isEmpty || !a.links.isEmpty {
             MarkedMessage(assessment: a, selected: selected)
-                #if os(iOS)
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named("aegisPageContent"))
-                } action: { frame in
-                    passage = frame
-                }
-                .onDisappear { passage = .null }
-                #endif
                 .id("markedMessage")
         }
         if !a.cues.isEmpty {
@@ -258,14 +239,6 @@ struct MessageCheckView: View {
                 .background(Color.paper)
                 #else
                 .foregroundStyle(Color.quietInk)
-                #endif
-                #if os(iOS)
-                .onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named("aegisPageContent"))
-                } action: { frame in
-                    cueInstruction = frame
-                }
-                .onDisappear { cueInstruction = .null }
                 #endif
             SignCards(cues: a.cues, selected: $selected)
         }
