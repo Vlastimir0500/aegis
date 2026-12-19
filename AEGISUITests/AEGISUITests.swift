@@ -968,6 +968,105 @@ final class AEGISUITests: XCTestCase {
         XCTAssertEqual(text("headline"), "You finished. Next time, help will wait a little longer.")
     }
 
+    /// TEMPORARY DIAGNOSTIC. Findings are printed, never counted as evidence.
+    func testProbe() throws {
+        continueAfterFailure = true
+        func read(_ role: String) -> AuditPosition? {
+            (try? scrollArea(role)).flatMap { AuditAreas.parse($0.identifier)?.1 }
+        }
+        func dump(_ key: String) {
+            guard let root = try? app.snapshot() else { print("PROBE_EL [\(key)] no snapshot"); return }
+            var nodes: [any XCUIElementSnapshot] = [root]
+            while let node = nodes.popLast() {
+                let f = node.frame
+                if f.maxY > -60, f.minY < root.frame.maxY + 60 {
+                    print("PROBE_EL [\(key)] \(node.elementType.rawValue) \(f.minX) \(f.minY) \(f.width) \(f.height) \(node.label.prefix(24))")
+                }
+                nodes.append(contentsOf: node.children)
+            }
+        }
+        /// False when the request was interrupted.
+        func contrast(_ key: String) -> Bool {
+            let began = ProcessInfo.processInfo.systemUptime
+            var completed = true
+            print("AEGIS_AX_BEGIN [\(key) contrast]")
+            do {
+                try app.performAccessibilityAudit(for: .contrast) { issue in
+                    let place = issue.element.map { "\($0.frame) \($0.label)" } ?? "-"
+                    print("PROBE_ISSUE [\(key)] \(issue.compactDescription) \(place)")
+                    return true
+                }
+            } catch {
+                completed = false
+                print("PROBE_ERROR [\(key)] \((error as NSError).code)")
+            }
+            print("AEGIS_AX_END [\(key) contrast] seconds=\(ProcessInfo.processInfo.systemUptime - began)")
+            return completed
+        }
+        func visit(_ key: String, _ role: String) -> Bool {
+            print("PROBE_STOP [\(key)] \(read(role)?.y ?? -1)/\(read(role)?.end ?? -1)")
+            dump(key)
+            let completed = contrast(key)
+            photo("audit-probe-\(key)")
+            return completed
+        }
+        func move(_ key: String, _ role: String, _ shift: CGFloat) {
+            guard let area = try? scrollArea(role) else { return }
+            let before = read(role)?.y ?? -1
+            nudge(area, by: shift)
+            print("PROBE_PULL [\(key)] shift=\(shift) before=\(before) after=\(read(role)?.y ?? -1)")
+        }
+        func bottom(_ key: String, _ role: String) {
+            for _ in 0..<20 {
+                guard let now = read(role), !now.atBottom, let area = try? scrollArea(role) else { return }
+                drag(area, in: viewport(of: area), down: true)
+            }
+        }
+        /// The bottom of the page first, then nearby positions as controls.
+        func survey(_ name: String, _ role: String, stops: Int) {
+            bottom(name, role)
+            var interrupted = 0
+            for i in 0..<stops {
+                if !visit("\(name)-\(i)", role) { interrupted += 1 }
+                if interrupted == 2 { break }
+                move("\(name)-\(i)", role, i % 3 == 2 ? -31 : -13)
+            }
+        }
+        func start(_ extra: [String] = []) {
+            app.terminate()
+            app.launchArguments = ["--ui-testing"] + extra
+            app.launch()
+            _ = app.buttons["checkMessage"].waitForExistence(timeout: 20)
+        }
+        func result(_ example: String) {
+            tap("checkMessage"); tap("showExamples"); tap(example); tap("look")
+            _ = app.descendants(matching: .any)["concernTitle"].firstMatch.waitForExistence(timeout: 10)
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // The exact page of run 50437903792, typed message included.
+            start(); tap("checkMessage"); tap("messageText")
+            app.typeText("Final notice. Pay the $2 customs fee.")
+            tap("look", afterTyping: true)
+            _ = app.staticTexts["Things to notice"].waitForExistence(timeout: 10)
+            survey("cues", "result", stops: 10)
+            start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            survey("large", "home", stops: 10)
+            start(); result("example-m05")
+            survey("strong", "result", stops: 10)
+        } else {
+            XCUIDevice.shared.appearance = .dark
+            start(); result("example-m02")
+            survey("dark", "result", stops: 24)
+            XCUIDevice.shared.appearance = .light
+            start(); result("example-m02")
+            survey("light", "result", stops: 12)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            defer { XCUIDevice.shared.orientation = .portrait }
+            start(); tap("payBill"); tap("begin"); waitForHelp()
+            for i in 0..<14 { move("bill-\(i)", "combined", i % 4 < 2 ? 8 : -8) }
+        }
+    }
+
     func testDarkAppearance() throws {
         // The native runner has configured this simulator before launching
         // XCTest. Also support direct execution of this method from Xcode.

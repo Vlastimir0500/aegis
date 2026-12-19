@@ -53,7 +53,7 @@ class StallSampler:
 
     def __exit__(self, *_):
         self.done.set()
-        self.thread.join(30)
+        self.thread.join(60)
 
     def step(self, data):
         key = pending(data)
@@ -74,8 +74,9 @@ class StallSampler:
                 print("Busiest processes\n" + "\n".join(listing.splitlines()[:12]), file=report, flush=True)
                 for pid, name in processes(listing):
                     print(f"\n===== {name} {pid}", file=report, flush=True)
+                    # 50437903792: one second of sampling took over 12 s on a busy host.
                     self.run(["sudo", "-n", "sample", str(pid), "1", "-mayDie"], stdin=subprocess.DEVNULL,
-                             stdout=report, stderr=subprocess.STDOUT, timeout=12)
+                             stdout=report, stderr=subprocess.STDOUT, timeout=45)
             except (OSError, subprocess.SubprocessError) as error:
                 print("Sampling unavailable:", error, file=report)
 
